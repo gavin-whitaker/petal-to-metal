@@ -113,6 +113,8 @@ RIGHT_EYE = [362, 386, 263, 374]
 MOUTH = [61, 13, 291, 14]
 LEFT_BROW = 70
 RIGHT_BROW = 300
+LEFT_BROW_LANDMARKS = [70, 63, 105, 66, 107]
+RIGHT_BROW_LANDMARKS = [300, 293, 334, 296, 336]
 
 
 def landmarks_to_array(
@@ -253,7 +255,13 @@ def extract_face_geometry_ratios(
     left_eye_center = pts[LEFT_EYE].mean(axis=0)
     right_eye_center = pts[RIGHT_EYE].mean(axis=0)
     iod = _euclidean(left_eye_center, right_eye_center) or _EPS
-    brow_mid = 0.5 * (pts[LEFT_BROW] + pts[RIGHT_BROW])
+    left_brow_pts = pts[LEFT_BROW_LANDMARKS]
+    right_brow_pts = pts[RIGHT_BROW_LANDMARKS]
+    # Use full brow arch when available; fall back gracefully if only outer points are populated
+    if np.any(left_brow_pts[1:]) and np.any(right_brow_pts[1:]):
+        brow_mid = 0.5 * (left_brow_pts.mean(axis=0) + right_brow_pts.mean(axis=0))
+    else:
+        brow_mid = 0.5 * (pts[LEFT_BROW] + pts[RIGHT_BROW])
     eye_mid = 0.5 * (left_eye_center + right_eye_center)
     brow_eye = _euclidean(brow_mid, eye_mid) / iod
     return np.asarray([ear_l, ear_r, mar, brow_eye], dtype=np.float64)

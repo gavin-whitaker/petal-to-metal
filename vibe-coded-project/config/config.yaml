@@ -52,9 +52,11 @@ fusion:
     - open_palm
     - fist
 
-# Live app defaults to Jarvis-style hand heuristic (more reliable out of the box)
+# Live app defaults to heuristic classifiers (more reliable out of the box than synthetic-trained RF; pass --ml after collecting real data)
 live:
   prefer_hand_baseline: true
+  prefer_face_baseline: true
+  detect_max_dim: 640
 
 hand_macros:
   open_palm: volume_up
@@ -79,6 +81,9 @@ compound_macros:
   - hand: thumbs_up
     face: right_wink
     action: next_track
+  - hand: pinch
+    face: eyebrow_raise
+    action: screenshot
 
 executor:
   dry_run: true

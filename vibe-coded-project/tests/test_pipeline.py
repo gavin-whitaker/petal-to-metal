@@ -94,3 +94,30 @@ def test_heuristic_classes_cover_config():
     # smoke predict
     assert hand.predict(np.zeros((1, 93)))[0] in hand.classes
     assert face.predict(np.zeros((1, 56)))[0] in face.classes
+
+
+def test_eyebrow_raise_subtle_and_calibrated():
+    from src.perception.features import BLENDSHAPE_NAMES
+
+    idx = {n: i for i, n in enumerate(BLENDSHAPE_NAMES)}
+    face = HeuristicFaceClassifier()
+
+    # Subtle uncalibrated eyebrow raise (previously failed <0.35 cutoff)
+    subtle = np.zeros(56, dtype=np.float64)
+    subtle[idx["browInnerUp"]] = 0.25
+    subtle[55] = 0.36
+    assert face.predict(subtle)[0] == "eyebrow_raise"
+
+    # Calibrated against a resting face with elevated baseline
+    resting = np.zeros(56, dtype=np.float64)
+    resting[idx["browInnerUp"]] = 0.15
+    resting[55] = 0.38
+    for _ in range(15):
+        done = face.update_calibration(resting, warmup_frames=15)
+    assert done is True
+    assert face.predict(resting)[0] == "neutral"
+
+    raised = resting.copy()
+    raised[idx["browInnerUp"]] = 0.32
+    raised[55] = 0.42
+    assert face.predict(raised)[0] == "eyebrow_raise"

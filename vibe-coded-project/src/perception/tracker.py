@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import cv2
 import numpy as np
 
 from src.perception.features import (
@@ -49,6 +50,7 @@ class MultimodalTracker:
         min_tracking_confidence: float = 0.5,
         min_face_detection_confidence: float = 0.5,
         min_face_presence_confidence: float = 0.5,
+        detect_max_dim: int | None = 640,
     ) -> None:
         import mediapipe as mp
         from mediapipe.tasks import python as mp_python
@@ -88,6 +90,7 @@ class MultimodalTracker:
         self._hand = vision.HandLandmarker.create_from_options(hand_options)
         self._face = vision.FaceLandmarker.create_from_options(face_options)
         self._frame_ts_ms = 0
+        self._detect_max_dim = detect_max_dim
 
     @staticmethod
     def _ensure_models(hand_path: Path, face_path: Path) -> None:
@@ -112,14 +115,29 @@ class MultimodalTracker:
             )
 
     def _to_mp_image(self, frame_bgr: np.ndarray):
-        rgb = frame_bgr[:, :, ::-1].copy()
+        if self._detect_max_dim is not None:
+            h, w = frame_bgr.shape[:2]
+            longest = max(h, w)
+            if longest > self._detect_max_dim:
+                scale = self._detect_max_dim / float(longest)
+                frame_bgr = cv2.resize(
+                    frame_bgr,
+                    (max(1, int(w * scale)), max(1, int(h * scale))),
+                    interpolation=cv2.INTER_AREA,
+                )
+        rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
         return self._mp.Image(image_format=self._mp.ImageFormat.SRGB, data=rgb)
 
     @staticmethod
     def _norm_landmarks(landmark_list) -> np.ndarray:
         return np.asarray([[lm.x, lm.y, lm.z] for lm in landmark_list], dtype=np.float64)
 
-    def process(self, frame_bgr: np.ndarray, timestamp_ms: int | None = None) -> FramePerception:
+    def process(
+        self,
+        frame_bgr: np.ndarray,
+        timestamp_ms: int | None = None,
+        run_face: bool = True,
+    ) -> FramePerception:
         if timestamp_ms is None:
             self._frame_ts_ms += 33
             timestamp_ms = self._frame_ts_ms
@@ -133,7 +151,7 @@ class MultimodalTracker:
         image_size = (w, h)
         mp_image = self._to_mp_image(frame_bgr)
         hand_result = self._hand.detect_for_video(mp_image, timestamp_ms)
-        face_result = self._face.detect_for_video(mp_image, timestamp_ms)
+        face_result = self._face.detect_for_video(mp_image, timestamp_ms) if run_face else None
 
         out = FramePerception()
 
@@ -144,7 +162,7 @@ class MultimodalTracker:
             out.hand_features = extract_hand_features(out.hand_landmarks)
             out.hand_present = True
 
-        if face_result.face_landmarks:
+        if face_result is not None and face_result.face_landmarks:
             norm = self._norm_landmarks(face_result.face_landmarks[0])
             out.face_landmarks_norm = norm
             out.face_landmarks = norm

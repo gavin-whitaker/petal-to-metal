@@ -139,13 +139,47 @@ class HeuristicHandClassifier:
 
 
 class HeuristicFaceClassifier:
-    """Blendshape-threshold face classifier (mouth_open prioritized — tracks well)."""
+    """Blendshape + geometry face classifier with optional resting-face calibration."""
 
     def __init__(self, classes: Sequence[str] | None = None) -> None:
         self.classes = list(
             classes or ["neutral", "eyebrow_raise", "left_wink", "right_wink", "mouth_open"]
         )
         self._idx = {n: i for i, n in enumerate(BLENDSHAPE_NAMES)}
+        self._calib_samples: list[tuple[float, float]] = []
+        self._base_brow: float | None = None
+        self._base_brow_eye: float | None = None
+
+    def reset_calibration(self) -> None:
+        """Clear resting-face baseline so calibration can re-run."""
+        self._calib_samples.clear()
+        self._base_brow = None
+        self._base_brow_eye = None
+
+    def update_calibration(self, f: np.ndarray, warmup_frames: int = 15) -> bool:
+        """Accumulate resting-face brow metrics over initial neutral frames.
+
+        Returns True once calibration is complete.
+        """
+        if self._base_brow is not None:
+            return True
+        if f.shape[0] < FACE_FEATURE_DIM:
+            return False
+        brow = float(
+            max(
+                f[self._idx["browInnerUp"]],
+                f[self._idx["browOuterUpLeft"]],
+                f[self._idx["browOuterUpRight"]],
+            )
+        )
+        brow_eye = float(f[55])
+        self._calib_samples.append((brow, brow_eye))
+        if len(self._calib_samples) >= warmup_frames:
+            arr = np.asarray(self._calib_samples, dtype=np.float64)
+            self._base_brow = float(np.median(arr[:, 0]))
+            self._base_brow_eye = float(np.median(arr[:, 1]))
+            return True
+        return False
 
     def predict_proba(self, X: np.ndarray) -> np.ndarray:
         X = np.atleast_2d(X)
@@ -167,24 +201,37 @@ class HeuristicFaceClassifier:
             raise ValueError(f"Expected {FACE_FEATURE_DIM} face features, got {f.shape[0]}")
         blink_l = float(f[self._idx["eyeBlinkLeft"]])
         blink_r = float(f[self._idx["eyeBlinkRight"]])
-        brow = float(
-            max(
-                f[self._idx["browInnerUp"]],
-                f[self._idx["browOuterUpLeft"]],
-                f[self._idx["browOuterUpRight"]],
-            )
-        )
+        brow_inner = float(f[self._idx["browInnerUp"]])
+        brow_outer_l = float(f[self._idx["browOuterUpLeft"]])
+        brow_outer_r = float(f[self._idx["browOuterUpRight"]])
+        brow = max(brow_inner, brow_outer_l, brow_outer_r)
+        brow_mean = (brow_inner + brow_outer_l + brow_outer_r) / 3.0
         jaw = float(f[self._idx["jawOpen"]])
-        ear_l, ear_r, mar, brow_eye = f[52:56]
+        ear_l, ear_r, mar, brow_eye = (float(x) for x in f[52:56])
 
-        # mouth_open is the most reliable face cue on many webcams — weight it strongly
+        # Use resting-face delta when calibrated, otherwise use lower smooth thresholds
+        if self._base_brow is not None and self._base_brow_eye is not None:
+            brow_delta = max(0.0, brow - self._base_brow)
+            brow_eye_delta = max(0.0, brow_eye - self._base_brow_eye)
+            brow_active = brow_delta > 0.14 or (brow_delta > 0.08 and brow_eye_delta > 0.03)
+            eyebrow_score = (
+                float(brow_active) * (0.45 + brow_delta + 0.5 * brow_mean)
+                + float(brow_eye_delta > 0.035) * 0.35
+            )
+        else:
+            brow_active = brow > 0.22 or (brow > 0.15 and brow_eye > 0.42)
+            eyebrow_score = (
+                float(brow_active) * (0.45 + brow + 0.3 * brow_mean)
+                + float(brow_eye > 0.42) * 0.35
+            )
+
         scores = {
             "mouth_open": float(jaw > 0.35) * (0.6 + jaw) + float(mar > 0.40) * 0.4,
             "left_wink": float(blink_l > 0.50 and blink_r < 0.40) * (0.5 + blink_l)
             + float(ear_l < 0.15 and ear_r > 0.2) * 0.3,
             "right_wink": float(blink_r > 0.50 and blink_l < 0.40) * (0.5 + blink_r)
             + float(ear_r < 0.15 and ear_l > 0.2) * 0.3,
-            "eyebrow_raise": float(brow > 0.35) * (0.4 + brow) + float(brow_eye > 0.45) * 0.2,
+            "eyebrow_raise": eyebrow_score,
             "neutral": 0.25,
         }
         if max(v for k, v in scores.items() if k != "neutral") < 0.35:

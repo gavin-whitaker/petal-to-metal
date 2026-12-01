@@ -67,6 +67,9 @@ class StreamPredictor:
             self.model = mlp
         else:
             self.model = artifact["model"]
+            # Avoid per-frame joblib/OpenMP thread-pool overhead on single-sample inference
+            if hasattr(self.model, "n_jobs"):
+                self.model.n_jobs = 1
 
     def predict_proba(self, features: np.ndarray) -> np.ndarray:
         X = np.atleast_2d(np.asarray(features, dtype=np.float64))

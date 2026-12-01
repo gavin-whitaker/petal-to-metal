@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from collections import Counter, deque
 import sys
 import time
 from pathlib import Path
@@ -16,6 +17,7 @@ from src.engine.fusion import FusionEngine
 from src.models.baseline import HeuristicHandClassifier
 from src.models.inference import load_face_predictor, load_hand_predictor
 from src.perception.camera import open_camera
+from src.perception.features import LEFT_BROW_LANDMARKS, RIGHT_BROW_LANDMARKS
 from src.perception.tracker import MultimodalTracker
 from src.utils import load_config, project_root, resolve_path
 
@@ -55,13 +57,23 @@ def _draw_hand_skeleton(frame, landmarks_norm: np.ndarray) -> None:
 
 
 def _draw_face_mesh_sparse(frame, landmarks_norm: np.ndarray) -> None:
-    """Draw a light face outline so expression tracking is visible."""
+    """Draw a light face outline + eyebrow arches so expression tracking is visible."""
     h, w = frame.shape[:2]
-    key = [33, 133, 362, 263, 61, 291, 13, 14, 70, 300, 1, 152]
+    key = [33, 133, 362, 263, 61, 291, 13, 14, 1, 152]
     for idx in key:
         if idx < len(landmarks_norm):
             x, y = int(landmarks_norm[idx, 0] * w), int(landmarks_norm[idx, 1] * h)
             cv2.circle(frame, (x, y), 2, (0, 200, 255), -1, cv2.LINE_AA)
+    for brow_chain in (LEFT_BROW_LANDMARKS, RIGHT_BROW_LANDMARKS):
+        pts = [
+            (int(landmarks_norm[i, 0] * w), int(landmarks_norm[i, 1] * h))
+            for i in brow_chain
+            if i < len(landmarks_norm)
+        ]
+        for a, b in zip(pts, pts[1:]):
+            cv2.line(frame, a, b, (255, 220, 0), 2, cv2.LINE_AA)
+        for p in pts:
+            cv2.circle(frame, p, 2, (255, 255, 0), -1, cv2.LINE_AA)
 
 
 def main() -> None:
@@ -80,18 +92,31 @@ def main() -> None:
     camera = args.camera if args.camera is not None else int(config.get("camera_index", 1))
     hand_path = resolve_path(config["paths"]["hand_model"])
     face_path = resolve_path(config["paths"]["face_model"])
-    prefer_baseline = bool(config.get("live", {}).get("prefer_hand_baseline", True))
+    live_cfg = config.get("live", {})
+    prefer_hand_baseline = bool(live_cfg.get("prefer_hand_baseline", True))
+    prefer_face_baseline = bool(live_cfg.get("prefer_face_baseline", True))
+    detect_max_dim = live_cfg.get("detect_max_dim", 640)
+
     use_hand_baseline = True
     if args.ml and hand_path.exists() and not args.baseline:
         use_hand_baseline = False
-    elif args.baseline or prefer_baseline or (not hand_path.exists()):
+    elif args.baseline or prefer_hand_baseline or (not hand_path.exists()):
         use_hand_baseline = True
-    use_face_baseline = args.baseline or (not face_path.exists())
+
+    use_face_baseline = True
+    if args.ml and face_path.exists() and not args.baseline:
+        use_face_baseline = False
+    elif args.baseline or prefer_face_baseline or (not face_path.exists()):
+        use_face_baseline = True
 
     if use_hand_baseline:
         print("[hand] using Jarvis-style heuristic classifier")
     else:
         print(f"[hand] using trained model {hand_path}")
+    if use_face_baseline:
+        print("[face] using calibrated blendshape+geometry heuristic")
+    else:
+        print(f"[face] using trained model {face_path}")
 
     hand_clf = load_hand_predictor(
         None if use_hand_baseline else hand_path,
@@ -119,7 +144,10 @@ def main() -> None:
     prev = time.perf_counter()
 
     print(f"Mode={config.get('fusion', {}).get('mode')} dry_run={executor.dry_run}")
-    print("Press ESC or q to quit. Press d to toggle dry_run.")
+    print("Press ESC or q to quit. Press d to toggle dry_run, c to recalibrate face.")
+
+    face_window: deque[str] = deque(maxlen=5)
+    face_calibrated = not use_face_baseline
 
     with MultimodalTracker(
         hand_model_path=config["paths"]["hand_landmarker"],
@@ -129,6 +157,7 @@ def main() -> None:
         min_tracking_confidence=float(conf.get("hand_tracking", 0.5)),
         min_face_detection_confidence=float(conf.get("face_detection", 0.5)),
         min_face_presence_confidence=float(conf.get("face_presence", 0.5)),
+        detect_max_dim=int(detect_max_dim) if detect_max_dim is not None else None,
     ) as tracker:
         t0 = time.time()
         while True:
@@ -150,7 +179,11 @@ def main() -> None:
                     hand_label, hand_conf, _ = hand_clf.predict(perc.hand_features)
 
             if perc.face_features is not None:
-                face_label, face_conf, _ = face_clf.predict(perc.face_features)
+                if use_face_baseline and not face_calibrated:
+                    face_calibrated = face_clf.model.update_calibration(perc.face_features)
+                raw_face_label, face_conf, _ = face_clf.predict(perc.face_features)
+                face_window.append(raw_face_label)
+                face_label = Counter(face_window).most_common(1)[0][0]
 
             decision = fusion.update(hand_label, hand_conf, face_label, face_conf, timestamp)
             if decision.triggered:
@@ -189,6 +222,11 @@ def main() -> None:
             if key == ord("d"):
                 executor.set_dry_run(not executor.dry_run)
                 print(f"dry_run={executor.dry_run}")
+            if key == ord("c") and use_face_baseline:
+                face_clf.model.reset_calibration()
+                face_calibrated = False
+                face_window.clear()
+                print("Face baseline calibration reset.")
 
     cap.release()
     cv2.destroyAllWindows()
