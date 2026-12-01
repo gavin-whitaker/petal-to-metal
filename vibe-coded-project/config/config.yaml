@@ -1,0 +1,95 @@
+# Multimodal Gesture & Facial-Trigger Desktop Assistant Configuration
+
+seed: 42
+camera_index: 0
+
+paths:
+  hand_landmarker: models/pretrained/hand_landmarker.task
+  face_landmarker: models/pretrained/face_landmarker.task
+  hand_model: models/trained/hand_best.joblib
+  face_model: models/trained/face_best.joblib
+  hand_data: data/raw/hand_features.csv
+  face_data: data/raw/face_features.csv
+  results_dir: results
+
+hand_classes:
+  - open_palm
+  - fist
+  - peace
+  - thumbs_up
+  - pinch
+  - neutral
+
+face_classes:
+  - neutral
+  - eyebrow_raise
+  - left_wink
+  - right_wink
+  - mouth_open
+
+confidence:
+  hand_min: 0.55
+  face_min: 0.55
+
+fusion:
+  mode: gated  # gated | compound
+  window_size: 5
+  smoothing: majority  # majority | ema
+  ema_alpha: 0.4
+  cooldown_seconds: 1.5
+  unlock_face: eyebrow_raise  # for gated mode
+
+# Gated mode: face unlock + hand gesture -> action
+gated_macros:
+  open_palm: volume_up
+  fist: volume_down
+  peace: play_pause
+  thumbs_up: next_track
+  pinch: screenshot
+
+# Compound mode: (hand, face) pairs -> action
+compound_macros:
+  - hand: peace
+    face: eyebrow_raise
+    action: play_pause
+  - hand: pinch
+    face: left_wink
+    action: screenshot
+  - hand: open_palm
+    face: mouth_open
+    action: volume_up
+  - hand: fist
+    face: mouth_open
+    action: volume_down
+  - hand: thumbs_up
+    face: right_wink
+    action: next_track
+
+executor:
+  dry_run: true  # set false to dispatch real OS hotkeys
+  actions:
+    play_pause:
+      keys: ["media_play_pause"]
+    volume_up:
+      keys: ["media_volume_up"]
+    volume_down:
+      keys: ["media_volume_down"]
+    next_track:
+      keys: ["media_next"]
+    screenshot:
+      # macOS screenshot region; change for other OS if needed
+      keys: ["cmd", "shift", "4"]
+
+training:
+  test_size: 0.2
+  n_folds: 5
+  mlp_hidden: 64
+  mlp_epochs: 40
+  mlp_lr: 0.001
+  mlp_batch_size: 32
+  mlp_dropout: 0.2
+
+data_collection:
+  samples_per_class_hint: 150
+  hand_csv: data/raw/hand_features.csv
+  face_csv: data/raw/face_features.csv

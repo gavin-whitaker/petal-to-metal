@@ -1,5 +1,5 @@
 # Kaggle competition data (large; download via script.py)
-data/
+/data/
 
 # Local Python environment
 .venv/

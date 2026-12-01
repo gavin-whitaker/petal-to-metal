@@ -1,0 +1,22 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+.venv/
+venv/
+.env
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.netlify/
+.DS_Store
+*.tmp
+
+# Large / regenerable artifacts (keep trained summaries if desired)
+models/pretrained/*.task
+models/trained/*.pt
+models/trained/*.joblib
+
+# Local experiment outputs can be regenerated
+results/*.png
+results/*.json
