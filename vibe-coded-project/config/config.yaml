@@ -1,7 +1,10 @@
 # Multimodal Gesture & Facial-Trigger Desktop Assistant Configuration
+# Hand tracking/features inspired by School/computer-vision/jarvis
 
 seed: 42
-camera_index: 0
+# Continuity Camera often takes 0 on Mac; built-in webcam is usually 1
+camera_index: 1
+target_fps: 30
 
 paths:
   hand_landmarker: models/pretrained/hand_landmarker.task
@@ -28,29 +31,41 @@ face_classes:
   - mouth_open
 
 confidence:
-  hand_min: 0.55
+  hand_min: 0.6
   face_min: 0.55
+  hand_detection: 0.7
+  hand_presence: 0.5
+  hand_tracking: 0.5
+  face_detection: 0.5
+  face_presence: 0.5
+  face_tracking: 0.5
 
 fusion:
-  mode: gated  # gated | compound
-  window_size: 5
-  smoothing: majority  # majority | ema
-  ema_alpha: 0.4
-  cooldown_seconds: 1.5
-  unlock_face: eyebrow_raise  # for gated mode
+  # hand = fire macros from hand poses alone (default; Jarvis-like)
+  # compound = require specific (hand, face) pairs
+  mode: hand
+  window_size: 7
+  consistency_threshold: 5
+  cooldown_seconds: 1.0
+  # volume gestures may re-fire while held
+  repeat_labels:
+    - open_palm
+    - fist
 
-# Gated mode: face unlock + hand gesture -> action
-gated_macros:
+# Live app defaults to Jarvis-style hand heuristic (more reliable out of the box)
+live:
+  prefer_hand_baseline: true
+
+hand_macros:
   open_palm: volume_up
   fist: volume_down
   peace: play_pause
   thumbs_up: next_track
   pinch: screenshot
 
-# Compound mode: (hand, face) pairs -> action
 compound_macros:
   - hand: peace
-    face: eyebrow_raise
+    face: mouth_open
     action: play_pause
   - hand: pinch
     face: left_wink
@@ -66,7 +81,7 @@ compound_macros:
     action: next_track
 
 executor:
-  dry_run: true  # set false to dispatch real OS hotkeys
+  dry_run: true
   actions:
     play_pause:
       keys: ["media_play_pause"]
@@ -77,16 +92,15 @@ executor:
     next_track:
       keys: ["media_next"]
     screenshot:
-      # macOS screenshot region; change for other OS if needed
       keys: ["cmd", "shift", "4"]
 
 training:
   test_size: 0.2
   n_folds: 5
-  mlp_hidden: 64
-  mlp_epochs: 40
+  mlp_hidden: 128
+  mlp_epochs: 60
   mlp_lr: 0.001
-  mlp_batch_size: 32
+  mlp_batch_size: 64
   mlp_dropout: 0.2
 
 data_collection:

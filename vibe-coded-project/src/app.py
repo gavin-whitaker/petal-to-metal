@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Real-time multimodal desktop assistant with OpenCV HUD overlay."""
+"""Real-time multimodal desktop assistant (Jarvis-style hand tracking + face HUD)."""
 
 from __future__ import annotations
 
@@ -13,33 +13,63 @@ import numpy as np
 
 from src.engine.executor import ActionExecutor
 from src.engine.fusion import FusionEngine
+from src.models.baseline import HeuristicHandClassifier
 from src.models.inference import load_face_predictor, load_hand_predictor
+from src.perception.camera import open_camera
 from src.perception.tracker import MultimodalTracker
 from src.utils import load_config, project_root, resolve_path
 
+# MediaPipe hand skeleton connections (same topology as Solutions Hands)
+HAND_CONNECTIONS = [
+    (0, 1), (1, 2), (2, 3), (3, 4),
+    (0, 5), (5, 6), (6, 7), (7, 8),
+    (0, 9), (9, 10), (10, 11), (11, 12),
+    (0, 13), (13, 14), (14, 15), (15, 16),
+    (0, 17), (17, 18), (18, 19), (19, 20),
+    (5, 9), (9, 13), (13, 17),
+]
 
-def _draw_confidence_bar(frame, x, y, w, h, value: float, label: str, color) -> None:
-    value = float(np.clip(value, 0.0, 1.0))
-    cv2.rectangle(frame, (x, y), (x + w, y + h), (40, 40, 40), -1)
-    cv2.rectangle(frame, (x, y), (x + int(w * value), y + h), color, -1)
-    cv2.rectangle(frame, (x, y), (x + w, y + h), (200, 200, 200), 1)
-    cv2.putText(
+
+def _draw_text(frame, text: str, org, color=(255, 255, 255), scale: float = 0.6, thickness: int = 2) -> None:
+    cv2.putText(frame, text, org, cv2.FONT_HERSHEY_SIMPLEX, scale, (0, 0, 0), thickness + 3, cv2.LINE_AA)
+    cv2.putText(frame, text, org, cv2.FONT_HERSHEY_SIMPLEX, scale, color, thickness, cv2.LINE_AA)
+
+
+def _draw_hand_skeleton(frame, landmarks_norm: np.ndarray) -> None:
+    h, w = frame.shape[:2]
+    pts = [(int(x * w), int(y * h)) for x, y, _z in landmarks_norm]
+    for a, b in HAND_CONNECTIONS:
+        cv2.line(frame, pts[a], pts[b], (80, 220, 80), 2, cv2.LINE_AA)
+    for p in pts:
+        cv2.circle(frame, p, 3, (0, 255, 255), -1, cv2.LINE_AA)
+    xs = [p[0] for p in pts]
+    ys = [p[1] for p in pts]
+    pad = 20
+    cv2.rectangle(
         frame,
-        f"{label} {value:.2f}",
-        (x, y - 6),
-        cv2.FONT_HERSHEY_SIMPLEX,
-        0.45,
-        (240, 240, 240),
-        1,
-        cv2.LINE_AA,
+        (max(0, min(xs) - pad), max(0, min(ys) - pad)),
+        (min(w, max(xs) + pad), min(h, max(ys) + pad)),
+        (80, 220, 80),
+        2,
     )
+
+
+def _draw_face_mesh_sparse(frame, landmarks_norm: np.ndarray) -> None:
+    """Draw a light face outline so expression tracking is visible."""
+    h, w = frame.shape[:2]
+    key = [33, 133, 362, 263, 61, 291, 13, 14, 70, 300, 1, 152]
+    for idx in key:
+        if idx < len(landmarks_norm):
+            x, y = int(landmarks_norm[idx, 0] * w), int(landmarks_norm[idx, 1] * h)
+            cv2.circle(frame, (x, y), 2, (0, 200, 255), -1, cv2.LINE_AA)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=None)
     parser.add_argument("--camera", type=int, default=None)
-    parser.add_argument("--baseline", action="store_true", help="Use heuristic classifiers")
+    parser.add_argument("--baseline", action="store_true", help="Force heuristic classifiers")
+    parser.add_argument("--ml", action="store_true", help="Prefer trained ML models when present")
     parser.add_argument("--live", action="store_true", help="Disable dry_run (real key events)")
     args = parser.parse_args()
 
@@ -47,36 +77,46 @@ def main() -> None:
     if args.live:
         config.setdefault("executor", {})["dry_run"] = False
 
-    camera = args.camera if args.camera is not None else int(config.get("camera_index", 0))
+    camera = args.camera if args.camera is not None else int(config.get("camera_index", 1))
     hand_path = resolve_path(config["paths"]["hand_model"])
     face_path = resolve_path(config["paths"]["face_model"])
+    prefer_baseline = bool(config.get("live", {}).get("prefer_hand_baseline", True))
+    use_hand_baseline = True
+    if args.ml and hand_path.exists() and not args.baseline:
+        use_hand_baseline = False
+    elif args.baseline or prefer_baseline or (not hand_path.exists()):
+        use_hand_baseline = True
+    use_face_baseline = args.baseline or (not face_path.exists())
 
-    use_baseline = args.baseline or (not hand_path.exists()) or (not face_path.exists())
-    if use_baseline and not args.baseline:
-        print("[warn] trained artifacts missing; falling back to heuristic baseline")
+    if use_hand_baseline:
+        print("[hand] using Jarvis-style heuristic classifier")
+    else:
+        print(f"[hand] using trained model {hand_path}")
 
     hand_clf = load_hand_predictor(
-        None if use_baseline else hand_path,
-        use_baseline=use_baseline,
+        None if use_hand_baseline else hand_path,
+        use_baseline=use_hand_baseline,
         classes=config["hand_classes"],
     )
     face_clf = load_face_predictor(
-        None if use_baseline else face_path,
-        use_baseline=use_baseline,
+        None if use_face_baseline else face_path,
+        use_baseline=use_face_baseline,
         classes=config["face_classes"],
     )
+    hand_heuristic = HeuristicHandClassifier(config["hand_classes"])
     fusion = FusionEngine(config)
     executor = ActionExecutor(config)
 
-    cap = cv2.VideoCapture(camera)
-    if not cap.isOpened():
-        print(f"Could not open camera index {camera}", file=sys.stderr)
+    conf = config.get("confidence", {})
+    try:
+        cap = open_camera(camera, target_fps=int(config.get("target_fps", 30)))
+    except RuntimeError as exc:
+        print(str(exc), file=sys.stderr)
         sys.exit(1)
 
     last_macro = "-"
     fps = 0.0
-    t_prev = time.time()
-    frame_i = 0
+    prev = time.perf_counter()
 
     print(f"Mode={config.get('fusion', {}).get('mode')} dry_run={executor.dry_run}")
     print("Press ESC or q to quit. Press d to toggle dry_run.")
@@ -84,6 +124,11 @@ def main() -> None:
     with MultimodalTracker(
         hand_model_path=config["paths"]["hand_landmarker"],
         face_model_path=config["paths"]["face_landmarker"],
+        min_hand_detection_confidence=float(conf.get("hand_detection", 0.7)),
+        min_hand_presence_confidence=float(conf.get("hand_presence", 0.5)),
+        min_tracking_confidence=float(conf.get("hand_tracking", 0.5)),
+        min_face_detection_confidence=float(conf.get("face_detection", 0.5)),
+        min_face_presence_confidence=float(conf.get("face_presence", 0.5)),
     ) as tracker:
         t0 = time.time()
         while True:
@@ -96,8 +141,14 @@ def main() -> None:
 
             hand_label, hand_conf = "neutral", 0.0
             face_label, face_conf = "neutral", 0.0
-            if perc.hand_features is not None:
-                hand_label, hand_conf, _ = hand_clf.predict(perc.hand_features)
+
+            if perc.hand_landmarks is not None:
+                if use_hand_baseline:
+                    hand_label = hand_heuristic.predict_one_landmarks(perc.hand_landmarks)
+                    hand_conf = 1.0
+                elif perc.hand_features is not None:
+                    hand_label, hand_conf, _ = hand_clf.predict(perc.hand_features)
+
             if perc.face_features is not None:
                 face_label, face_conf, _ = face_clf.predict(perc.face_features)
 
@@ -105,64 +156,31 @@ def main() -> None:
             if decision.triggered:
                 last_macro = executor.execute(decision.action)
 
-            # FPS
-            frame_i += 1
-            now = time.time()
-            if now - t_prev >= 0.5:
-                fps = frame_i / (now - t_prev)
-                frame_i = 0
-                t_prev = now
+            now = time.perf_counter()
+            dt = max(now - prev, 1e-6)
+            fps = 0.9 * fps + 0.1 * (1.0 / dt) if fps > 0 else 1.0 / dt
+            prev = now
 
-            # Draw landmarks
+            if perc.hand_landmarks_norm is not None:
+                _draw_hand_skeleton(frame, perc.hand_landmarks_norm)
+            if perc.face_landmarks_norm is not None:
+                _draw_face_mesh_sparse(frame, perc.face_landmarks_norm)
+
             h, w = frame.shape[:2]
-            if perc.hand_landmarks is not None:
-                for x, y, _z in perc.hand_landmarks:
-                    cv2.circle(frame, (int(x * w), int(y * h)), 3, (0, 255, 255), -1)
-
-            # HUD
-            cv2.rectangle(frame, (0, 0), (w, 110), (0, 0, 0), -1)
-            cv2.putText(
+            _draw_text(frame, f"FPS {fps:5.1f}  mode={decision.mode}  dry_run={executor.dry_run}", (10, 28))
+            _draw_text(
                 frame,
-                f"FPS {fps:.1f} | mode={decision.mode} | dry_run={executor.dry_run}",
-                (10, 22),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.55,
-                (255, 255, 255),
-                1,
-                cv2.LINE_AA,
+                f"Hand: {decision.hand_label} ({hand_conf:.2f})  stable={decision.stable_hand or '-'}",
+                (10, 58),
+                (80, 220, 80),
             )
-            cv2.putText(
+            _draw_text(
                 frame,
-                f"Hand: {decision.hand_label}",
-                (10, 48),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.55,
-                (0, 255, 0),
-                1,
-                cv2.LINE_AA,
-            )
-            cv2.putText(
-                frame,
-                f"Face: {decision.face_label}",
-                (220, 48),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.55,
+                f"Face: {decision.face_label} ({face_conf:.2f})",
+                (10, 88),
                 (0, 200, 255),
-                1,
-                cv2.LINE_AA,
             )
-            cv2.putText(
-                frame,
-                f"Macro: {last_macro} | {decision.reason}",
-                (10, 74),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.5,
-                (180, 180, 255),
-                1,
-                cv2.LINE_AA,
-            )
-            _draw_confidence_bar(frame, 10, 95, 160, 10, decision.hand_confidence, "H", (0, 255, 0))
-            _draw_confidence_bar(frame, 200, 95, 160, 10, decision.face_confidence, "F", (0, 200, 255))
+            _draw_text(frame, f"Macro: {last_macro} | {decision.reason}", (10, h - 20), (0, 220, 255))
 
             cv2.imshow("Multimodal Desktop Assistant", frame)
             key = cv2.waitKey(1) & 0xFF

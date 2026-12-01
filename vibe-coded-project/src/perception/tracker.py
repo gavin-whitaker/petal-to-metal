@@ -8,7 +8,11 @@ from typing import Any
 
 import numpy as np
 
-from src.perception.features import extract_face_features, extract_hand_features
+from src.perception.features import (
+    extract_face_features,
+    extract_hand_features,
+    landmarks_to_array,
+)
 from src.utils import project_root, resolve_path
 
 
@@ -16,9 +20,11 @@ from src.utils import project_root, resolve_path
 class FramePerception:
     """Per-frame perception outputs used by collection / inference / HUD."""
 
-    hand_landmarks: np.ndarray | None = None
+    hand_landmarks: np.ndarray | None = None  # aspect-corrected (21,3)
+    hand_landmarks_norm: np.ndarray | None = None  # normalized [0,1] for drawing
     hand_features: np.ndarray | None = None
     face_landmarks: np.ndarray | None = None
+    face_landmarks_norm: np.ndarray | None = None
     face_blendshapes: list[Any] | None = None
     face_features: np.ndarray | None = None
     hand_present: bool = False
@@ -27,10 +33,10 @@ class FramePerception:
 
 class MultimodalTracker:
     """
-    Synchronous VIDEO-mode tracker using mediapipe.tasks.vision.
+    VIDEO-mode tracker using mediapipe.tasks.vision.
 
-    Uses HandLandmarker + FaceLandmarker (with output_face_blendshapes=True).
-    Does NOT use the deprecated mp.solutions API.
+    Hands use Jarvis-inspired confidence defaults + aspect-corrected features.
+    Face uses FaceLandmarker with blendshapes for expression classes.
     """
 
     def __init__(
@@ -38,7 +44,7 @@ class MultimodalTracker:
         hand_model_path: str | Path | None = None,
         face_model_path: str | Path | None = None,
         num_hands: int = 1,
-        min_hand_detection_confidence: float = 0.5,
+        min_hand_detection_confidence: float = 0.7,
         min_hand_presence_confidence: float = 0.5,
         min_tracking_confidence: float = 0.5,
         min_face_detection_confidence: float = 0.5,
@@ -88,7 +94,6 @@ class MultimodalTracker:
         missing = [p for p in (hand_path, face_path) if not p.exists()]
         if not missing:
             return
-        # Attempt automatic download for first-run convenience
         import importlib.util
 
         script = project_root() / "scripts" / "download_models.py"
@@ -107,24 +112,25 @@ class MultimodalTracker:
             )
 
     def _to_mp_image(self, frame_bgr: np.ndarray):
-        # OpenCV BGR -> RGB
         rgb = frame_bgr[:, :, ::-1].copy()
         return self._mp.Image(image_format=self._mp.ImageFormat.SRGB, data=rgb)
 
     @staticmethod
-    def _landmarks_to_array(landmark_list) -> np.ndarray:
-        return np.asarray(
-            [[lm.x, lm.y, lm.z] for lm in landmark_list],
-            dtype=np.float64,
-        )
+    def _norm_landmarks(landmark_list) -> np.ndarray:
+        return np.asarray([[lm.x, lm.y, lm.z] for lm in landmark_list], dtype=np.float64)
 
     def process(self, frame_bgr: np.ndarray, timestamp_ms: int | None = None) -> FramePerception:
         if timestamp_ms is None:
             self._frame_ts_ms += 33
             timestamp_ms = self._frame_ts_ms
         else:
+            # MediaPipe VIDEO mode requires strictly increasing timestamps
+            if timestamp_ms <= self._frame_ts_ms:
+                timestamp_ms = self._frame_ts_ms + 1
             self._frame_ts_ms = timestamp_ms
 
+        h, w = frame_bgr.shape[:2]
+        image_size = (w, h)
         mp_image = self._to_mp_image(frame_bgr)
         hand_result = self._hand.detect_for_video(mp_image, timestamp_ms)
         face_result = self._face.detect_for_video(mp_image, timestamp_ms)
@@ -132,18 +138,22 @@ class MultimodalTracker:
         out = FramePerception()
 
         if hand_result.hand_landmarks:
-            out.hand_landmarks = self._landmarks_to_array(hand_result.hand_landmarks[0])
+            norm = self._norm_landmarks(hand_result.hand_landmarks[0])
+            out.hand_landmarks_norm = norm
+            out.hand_landmarks = landmarks_to_array(norm, image_size=image_size)
             out.hand_features = extract_hand_features(out.hand_landmarks)
             out.hand_present = True
 
         if face_result.face_landmarks:
-            out.face_landmarks = self._landmarks_to_array(face_result.face_landmarks[0])
+            norm = self._norm_landmarks(face_result.face_landmarks[0])
+            out.face_landmarks_norm = norm
+            out.face_landmarks = norm
             out.face_present = True
             blend = None
             if face_result.face_blendshapes:
                 blend = face_result.face_blendshapes[0]
             out.face_blendshapes = list(blend) if blend is not None else None
-            out.face_features = extract_face_features(blend, out.face_landmarks)
+            out.face_features = extract_face_features(blend, norm, image_size=image_size)
 
         return out
 

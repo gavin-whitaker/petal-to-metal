@@ -40,7 +40,7 @@ def test_synthetic_csv_shapes(synthetic_csvs):
     hdf = pd.read_csv(hand)
     fdf = pd.read_csv(face)
     assert "label" in hdf.columns and "label" in fdf.columns
-    assert hdf.shape[1] == 37  # 36 features + label
+    assert hdf.shape[1] == 94  # 93 features + label
     assert fdf.shape[1] == 57  # 56 features + label
     assert set(hdf["label"].unique()) >= {"fist", "open_palm", "neutral"}
     assert set(fdf["label"].unique()) >= {"neutral", "eyebrow_raise", "mouth_open"}
@@ -68,7 +68,7 @@ def test_fusion_and_executor_dry_run_pipeline(synthetic_csvs):
     config = load_config()
     config = dict(config)
     config["fusion"] = dict(config["fusion"])
-    config["fusion"]["mode"] = "gated"
+    config["fusion"]["mode"] = "hand"
     config["fusion"]["window_size"] = 1
     config["fusion"]["cooldown_seconds"] = 0.0
     config["executor"] = dict(config["executor"])
@@ -77,8 +77,8 @@ def test_fusion_and_executor_dry_run_pipeline(synthetic_csvs):
     engine = FusionEngine(config)
     executor = ActionExecutor(config)
 
-    # Force a known gated trigger
-    decision = engine.update("peace", 0.99, "eyebrow_raise", 0.99, timestamp=0.0)
+    # Hand pose alone should trigger (no face unlock)
+    decision = engine.update("peace", 0.99, "neutral", 0.99, timestamp=0.0)
     assert decision.triggered is True
     result = executor.execute(decision.action)
     assert result.startswith("DRY_RUN:")
@@ -91,5 +91,5 @@ def test_heuristic_classes_cover_config():
     assert hand.classes == config["hand_classes"]
     assert face.classes == config["face_classes"]
     # smoke predict
-    assert hand.predict(np.zeros((1, 36)))[0] in hand.classes
+    assert hand.predict(np.zeros((1, 93)))[0] in hand.classes
     assert face.predict(np.zeros((1, 56)))[0] in face.classes

@@ -1,4 +1,4 @@
-"""Rule-based heuristic classifiers for hand poses and facial triggers."""
+"""Rule-based heuristic classifiers (Jarvis-style hand rules + face blendshapes)."""
 
 from __future__ import annotations
 
@@ -6,20 +6,34 @@ from typing import Sequence
 
 import numpy as np
 
-from src.perception.features import BLENDSHAPE_NAMES, FACE_FEATURE_DIM, HAND_FEATURE_DIM
+from src.perception.features import (
+    BLENDSHAPE_NAMES,
+    FACE_FEATURE_DIM,
+    HAND_FEATURE_DIM,
+    INDEX_TIP,
+    MIDDLE_MCP,
+    PINKY_MCP,
+    PIP_JOINTS,
+    THUMB_MCP,
+    THUMB_TIP,
+    WRIST,
+    FINGER_TIPS_NO_THUMB,
+    landmarks_to_array,
+)
+
+# Jarvis thresholds (tuned on HaGRID-like geometry)
+THUMB_EXTENDED_RATIO = 1.3
+PINCH_TOUCH_RATIO = 0.35
+THUMB_DIRECTION_RATIO = 0.25
 
 
 class HeuristicHandClassifier:
     """
-    Non-ML hand pose classifier using fingertip distance / curl proxies.
+    Palm-axis finger-extension rules ported from Jarvis gesture_assistant.
 
-    Feature layout from extract_hand_features:
-      f0..f4   fingertip→wrist distances (thumb, index, middle, ring, pinky)
-      f5..f8   adjacent fingertip distances
-      f9..f14  structural distances (f10 is thumb-index proximity)
-      f15..f29 joint angle cosines
-      f30      thumb-index Euclidean (pinch proximity)
-      f31..f35 summaries
+    Operates on aspect-corrected (21, 3) landmarks when available.
+    Class mapping for this course project:
+      palm→open_palm, like→thumbs_up, ok/pinch→pinch, dislike→neutral.
     """
 
     def __init__(self, classes: Sequence[str] | None = None) -> None:
@@ -28,15 +42,94 @@ class HeuristicHandClassifier:
             or ["open_palm", "fist", "peace", "thumbs_up", "pinch", "neutral"]
         )
 
+    @staticmethod
+    def _palm_size(p: np.ndarray) -> float:
+        return float(np.linalg.norm(p[MIDDLE_MCP, :2] - p[WRIST, :2])) + 1e-8
+
+    @staticmethod
+    def finger_states(p: np.ndarray) -> list[bool]:
+        axis = p[MIDDLE_MCP, :2] - p[WRIST, :2]
+        axis = axis / (np.linalg.norm(axis) + 1e-8)
+        return [
+            float(np.dot(p[tip, :2] - p[pip, :2], axis)) > 0.0
+            for tip, pip in zip(FINGER_TIPS_NO_THUMB, PIP_JOINTS)
+        ]
+
+    def thumb_extended(self, p: np.ndarray) -> bool:
+        dist = np.linalg.norm(p[THUMB_TIP, :2] - p[PINKY_MCP, :2])
+        return dist / self._palm_size(p) > THUMB_EXTENDED_RATIO
+
+    def thumb_direction(self, p: np.ndarray) -> str:
+        dy = (p[THUMB_TIP, 1] - p[THUMB_MCP, 1]) / self._palm_size(p)
+        if dy < -THUMB_DIRECTION_RATIO:
+            return "up"
+        if dy > THUMB_DIRECTION_RATIO:
+            return "down"
+        return "side"
+
+    def predict_one_landmarks(self, landmarks) -> str:
+        p = landmarks_to_array(landmarks)
+        index, middle, ring, pinky = self.finger_states(p)
+        n_extended = sum((index, middle, ring, pinky))
+        palm = self._palm_size(p)
+        thumb_index_gap = np.linalg.norm(p[THUMB_TIP, :2] - p[INDEX_TIP, :2]) / palm
+
+        # Pinch / OK proximity
+        if thumb_index_gap < PINCH_TOUCH_RATIO:
+            return "pinch"
+        if n_extended == 4:
+            return "open_palm"
+        if index and middle and not ring and not pinky:
+            return "peace"
+        if n_extended == 0:
+            if self.thumb_extended(p):
+                direction = self.thumb_direction(p)
+                if direction == "up":
+                    return "thumbs_up"
+                return "neutral"
+            return "fist"
+        if n_extended >= 3:
+            return "open_palm"
+        if n_extended == 2:
+            return "peace"
+        if n_extended == 1 and index:
+            return "peace"
+        return "neutral"
+
+    def predict_proba_from_landmarks(self, landmarks_batch) -> np.ndarray:
+        rows = []
+        for lm in np.atleast_1d(landmarks_batch):
+            arr = np.asarray(lm, dtype=np.float64)
+            if arr.ndim == 1:
+                arr = arr.reshape(21, 3)
+            label = self.predict_one_landmarks(arr)
+            row = np.full(len(self.classes), 0.02, dtype=np.float64)
+            if label in self.classes:
+                row[self.classes.index(label)] = 0.90
+            else:
+                row[self.classes.index("neutral") if "neutral" in self.classes else 0] = 0.90
+            row /= row.sum()
+            rows.append(row)
+        return np.asarray(rows, dtype=np.float64)
+
     def predict_proba(self, X: np.ndarray) -> np.ndarray:
+        """
+        Accept either landmark batches (N,21,3)/(N,63) or feature vectors (N,93).
+
+        Feature-vector path is a coarse fallback for CSV evaluation only;
+        live inference should pass landmarks via predict_proba_from_landmarks.
+        """
+        X = np.asarray(X, dtype=np.float64)
+        if X.ndim == 3 and X.shape[1:] == (21, 3):
+            return self.predict_proba_from_landmarks(X)
+        if X.ndim == 2 and X.shape[1] == 63:
+            return self.predict_proba_from_landmarks(X.reshape(-1, 21, 3))
+        if X.ndim == 2 and X.shape[1] == HAND_FEATURE_DIM:
+            # First 63 dims are normalized coords — recover approximate pose
+            return self.predict_proba_from_landmarks(X[:, :63].reshape(-1, 21, 3))
+        # Unknown layout: neutral prior
         X = np.atleast_2d(X)
-        probs = np.zeros((X.shape[0], len(self.classes)), dtype=np.float64)
-        for i, row in enumerate(X):
-            scores = self._score_row(row)
-            # soft-max over heuristic scores
-            arr = np.asarray([scores.get(c, 0.05) for c in self.classes], dtype=np.float64)
-            arr = np.clip(arr, 1e-6, None)
-            probs[i] = arr / arr.sum()
+        probs = np.full((X.shape[0], len(self.classes)), 1.0 / len(self.classes))
         return probs
 
     def predict(self, X: np.ndarray) -> np.ndarray:
@@ -44,37 +137,9 @@ class HeuristicHandClassifier:
         idx = proba.argmax(axis=1)
         return np.asarray([self.classes[i] for i in idx])
 
-    def _score_row(self, f: np.ndarray) -> dict[str, float]:
-        if f.shape[0] < HAND_FEATURE_DIM:
-            raise ValueError(f"Expected {HAND_FEATURE_DIM} hand features, got {f.shape[0]}")
-        tip = f[0:5]
-        pinch = float(f[30])
-        mean_tip = float(np.mean(tip))
-        thumb, index, middle, ring, pinky = tip
-
-        scores = {
-            "open_palm": float(mean_tip > 0.7) * (0.5 + mean_tip),
-            "fist": float(mean_tip < 0.4) * (0.5 + (0.4 - mean_tip)),
-            "peace": float(index > 0.7 and middle > 0.7 and ring < 0.45 and pinky < 0.45)
-            * (0.6 + 0.5 * (index + middle) / 2),
-            "thumbs_up": float(thumb > 0.7 and np.mean(tip[1:]) < 0.45)
-            * (0.6 + 0.5 * thumb),
-            "pinch": float(pinch < 0.35 and index < 0.6 and thumb < 0.6)
-            * (0.6 + (0.35 - pinch)),
-            "neutral": 0.25,
-        }
-        # boost neutral when nothing else is strong
-        if max(v for k, v in scores.items() if k != "neutral") < 0.45:
-            scores["neutral"] = 0.7
-        return scores
-
 
 class HeuristicFaceClassifier:
-    """
-    Non-ML face gesture classifier from blendshape thresholds + ratios.
-
-    Feature layout: 52 blendshapes (BLENDSHAPE_NAMES) + EAR_L, EAR_R, MAR, brow_eye.
-    """
+    """Blendshape-threshold face classifier (mouth_open prioritized — tracks well)."""
 
     def __init__(self, classes: Sequence[str] | None = None) -> None:
         self.classes = list(
@@ -112,15 +177,16 @@ class HeuristicFaceClassifier:
         jaw = float(f[self._idx["jawOpen"]])
         ear_l, ear_r, mar, brow_eye = f[52:56]
 
+        # mouth_open is the most reliable face cue on many webcams — weight it strongly
         scores = {
-            "left_wink": float(blink_l > 0.55 and blink_r < 0.35) * (0.5 + blink_l)
+            "mouth_open": float(jaw > 0.35) * (0.6 + jaw) + float(mar > 0.40) * 0.4,
+            "left_wink": float(blink_l > 0.50 and blink_r < 0.40) * (0.5 + blink_l)
             + float(ear_l < 0.15 and ear_r > 0.2) * 0.3,
-            "right_wink": float(blink_r > 0.55 and blink_l < 0.35) * (0.5 + blink_r)
+            "right_wink": float(blink_r > 0.50 and blink_l < 0.40) * (0.5 + blink_r)
             + float(ear_r < 0.15 and ear_l > 0.2) * 0.3,
-            "eyebrow_raise": float(brow > 0.45) * (0.5 + brow) + float(brow_eye > 0.45) * 0.2,
-            "mouth_open": float(jaw > 0.45) * (0.5 + jaw) + float(mar > 0.45) * 0.25,
-            "neutral": 0.3,
+            "eyebrow_raise": float(brow > 0.35) * (0.4 + brow) + float(brow_eye > 0.45) * 0.2,
+            "neutral": 0.25,
         }
-        if max(v for k, v in scores.items() if k != "neutral") < 0.4:
-            scores["neutral"] = 0.75
+        if max(v for k, v in scores.items() if k != "neutral") < 0.35:
+            scores["neutral"] = 0.8
         return scores

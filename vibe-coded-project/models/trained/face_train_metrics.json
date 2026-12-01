@@ -1,0 +1,23 @@
+{
+  "stream": "face",
+  "models": {
+    "random_forest": {
+      "cv_macro_f1": 1.0,
+      "test_macro_f1": 1.0,
+      "test_accuracy": 1.0
+    },
+    "svm_rbf": {
+      "cv_macro_f1": 1.0,
+      "test_macro_f1": 1.0,
+      "test_accuracy": 1.0
+    },
+    "mlp": {
+      "cv_macro_f1": 1.0,
+      "test_macro_f1": 1.0,
+      "test_accuracy": 1.0
+    }
+  },
+  "best_model": "random_forest",
+  "best_test_macro_f1": 1.0,
+  "artifact": "/Users/gavinwhitaker/School/machine-learning/petal-to-metal/vibe-coded-project/models/trained/face_best.joblib"
+}

@@ -62,9 +62,12 @@ def main() -> None:
             if c in face_counts:
                 face_counts[c] = int(n)
 
-    cap = cv2.VideoCapture(camera)
-    if not cap.isOpened():
-        print(f"Could not open camera index {camera}", file=sys.stderr)
+    from src.perception.camera import open_camera
+
+    try:
+        cap = open_camera(camera)
+    except RuntimeError as exc:
+        print(str(exc), file=sys.stderr)
         sys.exit(1)
 
     with MultimodalTracker(

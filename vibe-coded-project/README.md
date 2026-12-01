@@ -38,6 +38,8 @@ From this directory (`vibe-coded-project/`):
 
 Teammates: clone the repo, `cd vibe-coded-project`, then run the same two commands.
 
+Hand tracking/features follow the proven Jarvis (`School/computer-vision/jarvis`) design: aspect-corrected 93-D landmarks, palm-axis heuristics, camera-index fallback, and re-arm debounce. Face expressions stay in the multimodal stream via MediaPipe Tasks `FaceLandmarker` blendshapes. Live mode defaults to the hand heuristic (`./run.sh --ml` to use trained models).
+
 ## Setup (manual)
 
 ```bash
@@ -90,7 +92,7 @@ Produces accuracy / precision / recall / macro-F1 comparisons, confusion matrice
 
 Defaults (`config/config.yaml`):
 
-- `fusion.mode: gated` — `eyebrow_raise` unlocks hand macros  
+- `fusion.mode: hand` — hand poses fire macros directly (no face unlock)  
 - `executor.dry_run: true` — prints macros instead of sending keys  
 
 Useful flags (passed through `./run.sh`):
@@ -99,14 +101,17 @@ Useful flags (passed through `./run.sh`):
 - `--live` — disable dry-run (real hotkeys via `pynput`)  
 - Press `d` in the HUD to toggle dry-run; `ESC`/`q` to quit
 
-### Example macros
+### Example macros (hand mode)
 
-| Mode | Trigger | Action |
-|------|---------|--------|
-| Gated | `eyebrow_raise` + `peace` | play/pause |
-| Gated | `eyebrow_raise` + `pinch` | screenshot |
-| Compound | `peace` + `eyebrow_raise` | play/pause |
-| Compound | `pinch` + `left_wink` | screenshot |
+| Hand pose | Action |
+|-----------|--------|
+| `open_palm` | volume up |
+| `fist` | volume down |
+| `peace` | play/pause |
+| `thumbs_up` | next track |
+| `pinch` | screenshot |
+
+Set `fusion.mode: compound` if you want face+hand pairs instead (e.g. `peace` + `mouth_open` → play/pause). `mouth_open` usually tracks more reliably than `eyebrow_raise`.
 
 ## Tests
 

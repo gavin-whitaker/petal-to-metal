@@ -116,9 +116,8 @@ def false_positive_ablation(
 ) -> dict:
     """
     Simulate distractor sequences: non-neutral hands with neutral faces.
-    Compare hand-only trigger rate vs multimodal gated fusion.
+    Compare raw hand firing vs configured fusion mode (hand or compound).
     """
-    # Build distractor frames: random hand rows labeled non-neutral + neutral face rows
     neutral_face_rows = face_X[face_y == "neutral"]
     if len(neutral_face_rows) == 0:
         neutral_face_rows = face_X
@@ -133,9 +132,14 @@ def false_positive_ablation(
 
     fusion_cfg = config.get("fusion", {})
     engine = FusionEngine(config)
+    # Compound-gated engine for ablation contrast
+    compound_cfg = dict(config)
+    compound_cfg["fusion"] = dict(fusion_cfg)
+    compound_cfg["fusion"]["mode"] = "compound"
+    compound_engine = FusionEngine(compound_cfg)
 
     hand_only_triggers = 0
-    multimodal_triggers = 0
+    compound_triggers = 0
     cooldown = float(fusion_cfg.get("cooldown_seconds", 1.5))
 
     last_hand_only = -1e9
@@ -143,7 +147,6 @@ def false_positive_ablation(
         h_label, h_conf, _ = hand_pred.predict(active_hand_rows[h_idx[i]])
         f_label, f_conf, _ = face_pred.predict(neutral_face_rows[f_idx[i]])
 
-        # Hand-only: fire if confident non-neutral
         t = i * 0.033
         if (
             h_label != "neutral"
@@ -153,7 +156,7 @@ def false_positive_ablation(
             hand_only_triggers += 1
             last_hand_only = t
 
-        decision = engine.update(
+        decision = compound_engine.update(
             hand_label=h_label,
             hand_confidence=h_conf,
             face_label=f_label,
@@ -161,16 +164,19 @@ def false_positive_ablation(
             timestamp=t,
         )
         if decision.triggered:
-            multimodal_triggers += 1
+            compound_triggers += 1
+
+        # Keep configured engine warm for latency-style consistency (unused count)
+        engine.update(h_label, h_conf, f_label, f_conf, timestamp=t)
 
     return {
         "n_frames": n,
         "hand_only_false_triggers": hand_only_triggers,
         "hand_only_false_trigger_rate": hand_only_triggers / max(n, 1),
-        "multimodal_false_triggers": multimodal_triggers,
-        "multimodal_false_trigger_rate": multimodal_triggers / max(n, 1),
+        "compound_false_triggers": compound_triggers,
+        "compound_false_trigger_rate": compound_triggers / max(n, 1),
         "reduction_ratio": 1.0
-        - (multimodal_triggers / hand_only_triggers if hand_only_triggers else 0.0),
+        - (compound_triggers / hand_only_triggers if hand_only_triggers else 0.0),
     }
 
 
