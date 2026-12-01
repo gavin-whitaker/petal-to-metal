@@ -13,6 +13,7 @@ Single-stream webcam gesture controllers false-trigger during talking, typing, o
 ## Repository layout
 
 ```text
+setup.sh / run.sh           # one-line bootstrap + live app
 config/config.yaml          # classes, macros, thresholds, dry_run
 scripts/download_models.py  # fetches MediaPipe .task assets
 scripts/generate_synthetic_data.py
@@ -26,7 +27,18 @@ tests/                      # headless unit + e2e tests
 docs/                       # report + AI usage log templates
 ```
 
-## Setup
+## Quick start (recommended)
+
+From this directory (`vibe-coded-project/`):
+
+```bash
+./setup.sh   # creates .venv, installs deps, downloads MediaPipe models, trains
+./run.sh     # launches the live webcam assistant
+```
+
+Teammates: clone the repo, `cd vibe-coded-project`, then run the same two commands.
+
+## Setup (manual)
 
 ```bash
 python -m venv .venv
@@ -72,7 +84,8 @@ Produces accuracy / precision / recall / macro-F1 comparisons, confusion matrice
 ## Run the live assistant
 
 ```bash
-python -m src.app
+./run.sh
+# or: python -m src.app
 ```
 
 Defaults (`config/config.yaml`):
@@ -80,7 +93,7 @@ Defaults (`config/config.yaml`):
 - `fusion.mode: gated` — `eyebrow_raise` unlocks hand macros  
 - `executor.dry_run: true` — prints macros instead of sending keys  
 
-Useful flags:
+Useful flags (passed through `./run.sh`):
 
 - `--baseline` — force heuristic classifiers  
 - `--live` — disable dry-run (real hotkeys via `pynput`)  
