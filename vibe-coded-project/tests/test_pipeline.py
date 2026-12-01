@@ -70,6 +70,7 @@ def test_fusion_and_executor_dry_run_pipeline(synthetic_csvs):
     config["fusion"] = dict(config["fusion"])
     config["fusion"]["mode"] = "hand"
     config["fusion"]["window_size"] = 1
+    config["fusion"]["consistency_threshold"] = 1
     config["fusion"]["cooldown_seconds"] = 0.0
     config["executor"] = dict(config["executor"])
     config["executor"]["dry_run"] = True
