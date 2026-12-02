@@ -1,0 +1,14 @@
+{
+  "id": "gavinwhitaker1/petals-to-the-metal",
+  "title": "Petals to the Metal",
+  "code_file": "petal_to_metal.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_tpu": false,
+  "enable_internet": true,
+  "competition_sources": ["tpu-getting-started"],
+  "dataset_sources": ["gavinwhitaker1/efficientnetb0-notop-weights"],
+  "kernel_sources": []
+}

@@ -1,5 +1,5 @@
-# Kaggle competition data (large; download via script.py)
-/data/
+# Kaggle competition data (large; download instructions in kaggle-competition/README.md)
+/kaggle-competition/data/
 
 # Local Python environment
 .venv/
