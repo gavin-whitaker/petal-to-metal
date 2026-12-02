@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Multimodal Gesture & Facial-Trigger Desktop Assistant</title>
+<style>
+  :root {
+    --bg: #0f1419;
+    --panel: #1a2332;
+    --text: #e8eef7;
+    --muted: #9db0c9;
+    --accent: #3dd6c6;
+    --accent2: #f0a202;
+    --line: #2c3b52;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font-family: "Avenir Next", "Segoe UI", sans-serif; }
+  .deck { height: 100%; }
+  .slide {
+    display: none; height: 100%; padding: 4.5vh 6vw; flex-direction: column; justify-content: center;
+    background:
+      radial-gradient(1200px 600px at 10% -10%, #1e3a4f 0%, transparent 55%),
+      radial-gradient(900px 500px at 100% 0%, #2a1f3d 0%, transparent 50%),
+      var(--bg);
+  }
+  .slide.active { display: flex; }
+  h1 { font-size: clamp(2rem, 4.2vw, 3.4rem); margin: 0 0 0.4em; letter-spacing: -0.02em; }
+  h2 { font-size: clamp(1.5rem, 3vw, 2.4rem); margin: 0 0 0.6em; color: var(--accent); }
+  h3 { margin: 0.2em 0 0.4em; color: var(--accent2); font-size: 1.15rem; }
+  p, li { font-size: clamp(1rem, 1.6vw, 1.25rem); line-height: 1.45; color: var(--text); }
+  .muted { color: var(--muted); }
+  .eyebrow { text-transform: uppercase; letter-spacing: 0.14em; color: var(--accent); font-size: 0.85rem; margin-bottom: 0.8rem; }
+  ul { margin: 0.3em 0 0.3em 1.1em; padding: 0; }
+  li { margin: 0.35em 0; }
+  .grid { display: grid; gap: 1rem; }
+  .grid-2 { grid-template-columns: 1fr 1fr; }
+  .grid-3 { grid-template-columns: 1fr 1fr 1fr; }
+  .card {
+    background: color-mix(in srgb, var(--panel) 92%, white 8%);
+    border: 1px solid var(--line); border-radius: 14px; padding: 1rem 1.1rem;
+  }
+  .pill { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: 0.2rem 0.7rem;
+    color: var(--muted); font-size: 0.85rem; margin-right: 0.35rem; }
+  table { width: 100%; border-collapse: collapse; font-size: 1rem; }
+  th, td { border-bottom: 1px solid var(--line); padding: 0.55rem 0.45rem; text-align: left; }
+  th { color: var(--accent); font-weight: 600; }
+  .footer {
+    position: fixed; left: 0; right: 0; bottom: 0; padding: 0.6rem 1.2rem;
+    display: flex; justify-content: space-between; color: var(--muted); font-size: 0.85rem;
+    background: linear-gradient(transparent, rgba(0,0,0,0.55));
+  }
+  code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #b8f2e6; }
+  .big { font-size: clamp(1.15rem, 2vw, 1.45rem); }
+  img.plot { max-width: 100%; max-height: 48vh; border-radius: 10px; border: 1px solid var(--line); background: #fff; }
+  .row { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+  @media (max-width: 900px) {
+    .grid-2, .grid-3 { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="deck" id="deck">
+
+<section class="slide active">
+  <div class="eyebrow">Vibe Coding · Machine Learning</div>
+  <h1>Multimodal Gesture &amp; Facial-Trigger Desktop Assistant</h1>
+  <p class="big muted">Real-time two-stream supervised classification for hands-free desktop macros</p>
+  <p class="muted" style="margin-top:1.5rem;">Hand pose stream + facial expression stream → temporal fusion → OS actions</p>
+</section>
+
+<section class="slide">
+  <h2>Problem Statement</h2>
+  <div class="grid grid-2">
+    <div class="card">
+      <h3>Motivation</h3>
+      <ul>
+        <li>Webcam gesture controllers suffer high <strong>false-positive rates</strong> during normal activity (talking, typing, resting chin on hand).</li>
+        <li>Unimodal hand-only systems have limited command vocabulary and weak intent modeling.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>ML Framing</h3>
+      <ul>
+        <li>Desktop macro execution as a <strong>two-stream multimodal supervised classification</strong> problem.</li>
+        <li>Optional <strong>context fusion / temporal gating</strong> to reduce accidental triggers.</li>
+        <li>Compare a <strong>rule-based baseline</strong> against learned classifiers under a fixed evaluation protocol.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="slide">
+  <h2>Learning Objective</h2>
+  <p class="big">Given a webcam frame, infer discrete intent labels and map them to actions.</p>
+  <div class="grid grid-2" style="margin-top:1rem;">
+    <div class="card">
+      <h3>Hand stream (6-way classification)</h3>
+      <p><span class="pill">open_palm</span><span class="pill">fist</span><span class="pill">peace</span><span class="pill">thumbs_up</span><span class="pill">pinch</span><span class="pill">neutral</span></p>
+      <p class="muted">Input: 21 MediaPipe 3D landmarks → invariant geometric features</p>
+    </div>
+    <div class="card">
+      <h3>Face stream (5-way classification)</h3>
+      <p><span class="pill">neutral</span><span class="pill">eyebrow_raise</span><span class="pill">left_wink</span><span class="pill">right_wink</span><span class="pill">mouth_open</span></p>
+      <p class="muted">Input: 52 ARKit blendshapes + facial geometry ratios</p>
+    </div>
+  </div>
+</section>
+
+<section class="slide">
+  <h2>System Pipeline</h2>
+  <div class="card big mono" style="margin-bottom:1rem;">
+    Webcam → MediaPipe Tasks Landmarkers → Feature Engineering → Classifiers → Temporal Fusion → Executor / HUD
+  </div>
+  <div class="grid grid-3">
+    <div class="card"><h3>Perception</h3><p>HandLandmarker + FaceLandmarker (<span class="mono">output_face_blendshapes=True</span>), VIDEO mode</p></div>
+    <div class="card"><h3>Representation</h3><p>Hand: 93-D scale/translation-invariant geometry<br/>Face: 56-D blendshapes + EAR/MAR/brow ratios</p></div>
+    <div class="card"><h3>Decision</h3><p>Majority-vote debounce, re-arm after release, cooldown; dry-run safe execution</p></div>
+  </div>
+</section>
+
+<section class="slide">
+  <h2>Feature Engineering (Hand)</h2>
+  <p>Ported from a proven CV gesture assistant (Jarvis) for robustness on webcam aspect ratios.</p>
+  <div class="grid grid-3" style="margin-top:1rem;">
+    <div class="card"><h3>63 coords</h3><p>Wrist-centered landmarks, max-norm scaled → translation &amp; scale invariance</p></div>
+    <div class="card"><h3>15 distances</h3><p>Pairwise Euclidean distances among wrist + 5 fingertips</p></div>
+    <div class="card"><h3>15 angles</h3><p>Inner-joint articulation via <span class="mono">arccos</span> of bone vectors</p></div>
+  </div>
+  <p class="muted" style="margin-top:1rem;">Aspect correction: multiply normalized coords by <span class="mono">(width, height, width)</span> before features.</p>
+</section>
+
+<section class="slide">
+  <h2>Feature Engineering (Face)</h2>
+  <div class="grid grid-2">
+    <div class="card">
+      <h3>52 blendshape scores</h3>
+      <p>Ordered ARKit-compatible categories (e.g. <span class="mono">jawOpen</span>, <span class="mono">eyeBlinkLeft</span>, <span class="mono">browInnerUp</span>)</p>
+    </div>
+    <div class="card">
+      <h3>4 geometric ratios</h3>
+      <ul>
+        <li>Eye Aspect Ratio (L/R)</li>
+        <li>Mouth Aspect Ratio</li>
+        <li>Brow–eye distance / inter-ocular distance</li>
+      </ul>
+    </div>
+  </div>
+  <p class="muted" style="margin-top:1rem;">Empirically, <strong>mouth_open</strong> tracked more reliably than eyebrow_raise on consumer webcams.</p>
+</section>
+
+<section class="slide">
+  <h2>Models Compared</h2>
+  <div class="grid grid-2">
+    <div class="card">
+      <h3>Baseline (non-ML)</h3>
+      <ul>
+        <li>Hand: palm-axis finger-extension heuristics</li>
+        <li>Face: blendshape / ratio thresholds</li>
+        <li>Scientific control for “does learning help?”</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Supervised learners</h3>
+      <ul>
+        <li><strong>Random Forest</strong> (ensemble bagging)</li>
+        <li><strong>SVM (RBF)</strong> with probabilities</li>
+        <li><strong>PyTorch MLP</strong>: Linear → BN → ReLU → Dropout → …</li>
+      </ul>
+      <p class="muted">Protocol: seed=42, stratified 5-fold CV, 80/20 holdout, select by Macro-F1</p>
+    </div>
+  </div>
+</section>
+
+<section class="slide">
+  <h2>Why Macro-F1?</h2>
+  <ul>
+    <li>Multi-class, potentially class-imbalanced gesture streams</li>
+    <li>Macro-F1 averages per-class F1 → equal weight to rare gestures (e.g. pinch, wink)</li>
+    <li>Complements accuracy, precision, recall, confusion matrices, ROC/PR curves</li>
+  </ul>
+  <div class="card" style="margin-top:1rem;">
+    <p><strong>Ablation:</strong> distractor sequences (active hands + neutral faces) compare raw hand firing vs compound face+hand pairing to quantify false-trigger suppression.</p>
+  </div>
+</section>
+
+<section class="slide">
+  <h2>Results (Synthetic / Reproducible Split)</h2>
+  <p class="muted">Headless CI dataset — class-conditional synthetic features. Perfect scores indicate separability of the synthetic generator; real webcam data is the deployment target.</p>
+  <table>
+    <thead><tr><th>Stream</th><th>System</th><th>Accuracy</th><th>Macro-F1</th></tr></thead>
+    <tbody>
+      <tr><td>Hand</td><td>Heuristic baseline</td><td>0.96</td><td>0.96</td></tr>
+      <tr><td>Hand</td><td>Best ML (Random Forest)</td><td>1.00</td><td>1.00</td></tr>
+      <tr><td>Face</td><td>Heuristic baseline</td><td>1.00</td><td>1.00</td></tr>
+      <tr><td>Face</td><td>Best ML (Random Forest)</td><td>1.00</td><td>1.00</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="slide">
+  <h2>Evaluation Artifacts</h2>
+  <div class="row">
+    <div>
+      <p>Confusion matrices, ROC/PR, model comparison, latency breakdown</p>
+      <ul>
+        <li>Hand-only false-trigger rate on distractors ≈ 3.3%</li>
+        <li>Compound multimodal pairing → 0 false triggers in same sim</li>
+        <li>Live UX: heuristic hand classifier + temporal re-arm debounce</li>
+      </ul>
+    </div>
+    <img class="plot" src="../results/model_comparison.png" alt="Model comparison" />
+  </div>
+</section>
+
+<section class="slide">
+  <h2>Confusion Matrices</h2>
+  <div class="row">
+    <img class="plot" src="../results/confusion_matrix_hand.png" alt="Hand CM" />
+    <img class="plot" src="../results/confusion_matrix_face.png" alt="Face CM" />
+  </div>
+</section>
+
+<section class="slide">
+  <h2>Live Control Mapping</h2>
+  <table>
+    <thead><tr><th>Hand pose</th><th>Action</th></tr></thead>
+    <tbody>
+      <tr><td>open_palm</td><td>Volume up</td></tr>
+      <tr><td>fist</td><td>Volume down</td></tr>
+      <tr><td>peace</td><td>Play / pause</td></tr>
+      <tr><td>thumbs_up</td><td>Next track</td></tr>
+      <tr><td>pinch</td><td>Screenshot</td></tr>
+    </tbody>
+  </table>
+  <p class="muted" style="margin-top:1rem;">Default fusion mode = hand-only (no face unlock). Compound mode still available for face+hand pairs (e.g. peace + mouth_open).</p>
+</section>
+
+<section class="slide">
+  <h2>Engineering Contributions</h2>
+  <div class="grid grid-2">
+    <div class="card">
+      <ul>
+        <li>Modern MediaPipe <strong>Tasks</strong> API (not deprecated solutions)</li>
+        <li>Reproducible model asset downloader</li>
+        <li>Custom data collection + synthetic generator for headless tests</li>
+        <li>Baseline vs RF / SVM / MLP training pipeline</li>
+      </ul>
+    </div>
+    <div class="card">
+      <ul>
+        <li>Temporal debounce with re-arm (Jarvis UX pattern)</li>
+        <li>Camera-index fallback for Continuity Camera</li>
+        <li><span class="mono">dry_run</span> safety for demos</li>
+        <li>Full pytest suite (features, fusion, e2e)</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="slide">
+  <h2>Limitations &amp; Next Steps</h2>
+  <ul>
+    <li>Synthetic metrics overestimate generalization — collect ~150–200 real samples/class across people/lighting.</li>
+    <li>Static poses only; dynamic gestures would need sequence models (HMM/LSTM/TCN).</li>
+    <li>Face cues vary by camera quality; mouth_open &gt; eyebrow_raise empirically.</li>
+    <li>Next: real dataset commit, recalibrate thresholds, optional compound fusion A/B study.</li>
+  </ul>
+</section>
+
+<section class="slide">
+  <h2>Takeaway</h2>
+  <p class="big">We cast hands-free desktop control as <strong>multimodal supervised classification</strong> with invariant geometric features, a heuristic baseline, and classical + neural learners under a reproducible evaluation protocol.</p>
+  <p style="margin-top:1.2rem;" class="muted">Run locally: <span class="mono">./setup.sh && ./run.sh</span></p>
+</section>
+
+</div>
+<div class="footer">
+  <span>Multimodal Desktop Assistant · ML Course Presentation</span>
+  <span id="counter">1 / 1</span>
+</div>
+<script>
+  const slides = [...document.querySelectorAll('.slide')];
+  let i = 0;
+  const counter = document.getElementById('counter');
+  function show(n) {
+    i = (n + slides.length) % slides.length;
+    slides.forEach((s, idx) => s.classList.toggle('active', idx === i));
+    counter.textContent = `${i + 1} / ${slides.length}`;
+  }
+  window.addEventListener('keydown', (e) => {
+    if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); show(i + 1); }
+    if (['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); show(i - 1); }
+    if (e.key === 'Home') show(0);
+    if (e.key === 'End') show(slides.length - 1);
+  });
+  window.addEventListener('click', (e) => {
+    if (e.clientX > window.innerWidth * 0.6) show(i + 1);
+    else if (e.clientX < window.innerWidth * 0.4) show(i - 1);
+  });
+  show(0);
+</script>
+</body>
+</html>

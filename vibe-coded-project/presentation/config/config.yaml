@@ -1,0 +1,114 @@
+# Multimodal Gesture & Facial-Trigger Desktop Assistant Configuration
+# Hand tracking/features inspired by School/computer-vision/jarvis
+
+seed: 42
+# Continuity Camera often takes 0 on Mac; built-in webcam is usually 1
+camera_index: 1
+target_fps: 30
+
+paths:
+  hand_landmarker: models/pretrained/hand_landmarker.task
+  face_landmarker: models/pretrained/face_landmarker.task
+  hand_model: models/trained/hand_best.joblib
+  face_model: models/trained/face_best.joblib
+  hand_data: data/raw/hand_features.csv
+  face_data: data/raw/face_features.csv
+  results_dir: results
+
+hand_classes:
+  - open_palm
+  - fist
+  - peace
+  - thumbs_up
+  - pinch
+  - neutral
+
+face_classes:
+  - neutral
+  - eyebrow_raise
+  - left_wink
+  - right_wink
+  - mouth_open
+
+confidence:
+  hand_min: 0.6
+  face_min: 0.55
+  hand_detection: 0.7
+  hand_presence: 0.5
+  hand_tracking: 0.5
+  face_detection: 0.5
+  face_presence: 0.5
+  face_tracking: 0.5
+
+fusion:
+  # hand = fire macros from hand poses alone (default; Jarvis-like)
+  # compound = require specific (hand, face) pairs
+  mode: hand
+  window_size: 7
+  consistency_threshold: 5
+  cooldown_seconds: 1.0
+  # volume gestures may re-fire while held
+  repeat_labels:
+    - open_palm
+    - fist
+
+# Live app defaults to heuristic classifiers (more reliable out of the box than synthetic-trained RF; pass --ml after collecting real data)
+live:
+  prefer_hand_baseline: true
+  prefer_face_baseline: true
+  detect_max_dim: 640
+
+hand_macros:
+  open_palm: volume_up
+  fist: volume_down
+  peace: play_pause
+  thumbs_up: next_track
+  pinch: screenshot
+
+compound_macros:
+  - hand: peace
+    face: mouth_open
+    action: play_pause
+  - hand: pinch
+    face: left_wink
+    action: screenshot
+  - hand: open_palm
+    face: mouth_open
+    action: volume_up
+  - hand: fist
+    face: mouth_open
+    action: volume_down
+  - hand: thumbs_up
+    face: right_wink
+    action: next_track
+  - hand: pinch
+    face: eyebrow_raise
+    action: screenshot
+
+executor:
+  dry_run: true
+  actions:
+    play_pause:
+      keys: ["media_play_pause"]
+    volume_up:
+      keys: ["media_volume_up"]
+    volume_down:
+      keys: ["media_volume_down"]
+    next_track:
+      keys: ["media_next"]
+    screenshot:
+      keys: ["cmd", "shift", "4"]
+
+training:
+  test_size: 0.2
+  n_folds: 5
+  mlp_hidden: 128
+  mlp_epochs: 60
+  mlp_lr: 0.001
+  mlp_batch_size: 64
+  mlp_dropout: 0.2
+
+data_collection:
+  samples_per_class_hint: 150
+  hand_csv: data/raw/hand_features.csv
+  face_csv: data/raw/face_features.csv

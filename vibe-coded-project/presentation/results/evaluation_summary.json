@@ -1,0 +1,46 @@
+{
+  "comparison": {
+    "hand": {
+      "baseline": {
+        "accuracy": 0.9638888888888889,
+        "precision": 0.9694899817850637,
+        "recall": 0.9638888888888889,
+        "macro_f1": 0.9632218531963647
+      },
+      "ml_best": {
+        "accuracy": 1.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "macro_f1": 1.0
+      }
+    },
+    "face": {
+      "baseline": {
+        "accuracy": 1.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "macro_f1": 1.0
+      },
+      "ml_best": {
+        "accuracy": 1.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "macro_f1": 1.0
+      }
+    }
+  },
+  "false_positive_ablation": {
+    "n_frames": 60,
+    "hand_only_false_triggers": 2,
+    "hand_only_false_trigger_rate": 0.03333333333333333,
+    "multimodal_false_triggers": 0,
+    "multimodal_false_trigger_rate": 0.0,
+    "reduction_ratio": 1.0
+  },
+  "latency": {
+    "hand_infer_ms_mean": 158.89754451989575,
+    "face_infer_ms_mean": 154.63204460997076,
+    "fusion_ms_mean": 0.08803373031696538,
+    "est_fps": 3.18859631576642
+  }
+}
