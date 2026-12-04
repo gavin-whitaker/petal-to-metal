@@ -23,6 +23,6 @@ def open_camera(preferred: int = 1, max_index: int = 4, target_fps: int = 30) ->
                 return cap
         cap.release()
     raise RuntimeError(
-        "Could not open any camera. On macOS, grant Camera access to your "
-        "terminal/IDE in System Settings → Privacy & Security → Camera."
+        "Could not open any camera. Grant Camera access in macOS System Settings "
+        "(Privacy & Security -> Camera) or Windows Settings (Privacy -> Camera)."
     )

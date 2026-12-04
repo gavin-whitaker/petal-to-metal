@@ -30,6 +30,7 @@ class FramePerception:
     face_features: np.ndarray | None = None
     hand_present: bool = False
     face_present: bool = False
+    handedness: str = "any"
 
 
 class MultimodalTracker:
@@ -161,6 +162,14 @@ class MultimodalTracker:
             out.hand_landmarks = landmarks_to_array(norm, image_size=image_size)
             out.hand_features = extract_hand_features(out.hand_landmarks)
             out.hand_present = True
+            if hand_result.handedness and hand_result.handedness[0]:
+                cat = getattr(hand_result.handedness[0][0], "category_name", "") or ""
+                # Feed is mirrored in live view, so MediaPipe "Left" corresponds to user's right hand
+                low = cat.lower()
+                if low == "left":
+                    out.handedness = "right"
+                elif low == "right":
+                    out.handedness = "left"
 
         if face_result is not None and face_result.face_landmarks:
             norm = self._norm_landmarks(face_result.face_landmarks[0])

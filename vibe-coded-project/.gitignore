@@ -20,3 +20,12 @@ models/trained/*.joblib
 # Local experiment outputs can be regenerated
 results/*.png
 results/*.json
+
+# Desktop app build artifacts & generated icons
+build/
+dist/
+*.npz
+packaging/*.icns
+packaging/*.ico
+packaging/*.png
+packaging/*.iconset/
