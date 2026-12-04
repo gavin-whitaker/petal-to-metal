@@ -26,7 +26,10 @@ cat <<'EOF'
 
 Setup complete.
 
-Run the live app:
+Run the desktop app:
+  ./run_app.sh
+
+Run the CLI:
   ./run.sh
 
 Other useful commands (venv already activated in new shells via: source .venv/bin/activate):

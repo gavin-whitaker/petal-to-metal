@@ -1,4 +1,4 @@
-"""Camera open helpers (Jarvis-style fallback across indices)."""
+"""Camera open helpers (Gesture Assistant fallback across indices)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ def open_camera(preferred: int = 1, max_index: int = 4, target_fps: int = 30) ->
     """Open preferred camera index, falling back to any working index.
 
     On many Macs with Continuity Camera, index 0 is the phone and the built-in
-    webcam is index 1 (same default as the Jarvis project).
+    webcam is index 1 (same default as Gesture Assistant).
     """
     candidates = [preferred] + [i for i in range(max_index) if i != preferred]
     for index in candidates:

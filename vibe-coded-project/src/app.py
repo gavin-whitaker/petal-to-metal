@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Real-time multimodal desktop assistant (Jarvis-style hand tracking + face HUD)."""
+"""Real-time multimodal desktop assistant (Gesture Assistant-style hand tracking + face HUD)."""
 
 from __future__ import annotations
 
@@ -110,7 +110,7 @@ def main() -> None:
         use_face_baseline = True
 
     if use_hand_baseline:
-        print("[hand] using Jarvis-style heuristic classifier")
+        print("[hand] using Gesture Assistant heuristic classifier")
     else:
         print(f"[hand] using trained model {hand_path}")
     if use_face_baseline:

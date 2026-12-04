@@ -34,6 +34,8 @@ class Settings:
     camera: int = 1
     target_fps: int = 30
     fusion_mode: str = "hand"  # "hand" | "compound"
+    hand_model: str = "heuristic"  # "auto" | "custom" | "mlp" | "svm" | "rf" | "heuristic"
+    face_model: str = "heuristic"  # "heuristic" | "mlp" | "svm" | "rf"
     prefer_hand_baseline: bool = True
     prefer_face_baseline: bool = True
     detect_max_dim: int = 640

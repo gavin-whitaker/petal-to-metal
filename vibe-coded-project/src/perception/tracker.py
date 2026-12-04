@@ -37,7 +37,7 @@ class MultimodalTracker:
     """
     VIDEO-mode tracker using mediapipe.tasks.vision.
 
-    Hands use Jarvis-inspired confidence defaults + aspect-corrected features.
+    Hands use Gesture Assistant confidence defaults + aspect-corrected features.
     Face uses FaceLandmarker with blendshapes for expression classes.
     """
 

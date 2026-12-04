@@ -1,4 +1,4 @@
-"""Temporal filtering / debouncing ported from Jarvis gesture_assistant."""
+"""Temporal filtering / debouncing ported from Gesture Assistant."""
 
 from __future__ import annotations
 

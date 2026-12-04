@@ -153,6 +153,7 @@ class GesturesView(QWidget):
         self.status_lbl.setText(
             f"Retrained MLP on {len(classes)} classes (val accuracy: {acc:.1%})."
         )
+        self.controller.profile.settings.hand_model = "custom"
         self.controller.profile.settings.prefer_hand_baseline = False
         self.controller.save(reload_models=True)
 

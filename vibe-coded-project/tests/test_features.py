@@ -1,4 +1,4 @@
-"""Unit tests for hand/face feature engineering (Jarvis-style 93-D hand)."""
+"""Unit tests for hand/face feature engineering (Gesture Assistant 93-D hand)."""
 
 from __future__ import annotations
 

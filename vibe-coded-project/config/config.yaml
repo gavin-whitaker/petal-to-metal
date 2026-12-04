@@ -1,5 +1,5 @@
 # Multimodal Gesture & Facial-Trigger Desktop Assistant Configuration
-# Hand tracking/features inspired by School/computer-vision/jarvis
+# Hand tracking/features based on Gesture Assistant
 
 seed: 42
 # Continuity Camera often takes 0 on Mac; built-in webcam is usually 1
@@ -41,7 +41,7 @@ confidence:
   face_tracking: 0.5
 
 fusion:
-  # hand = fire macros from hand poses alone (default; Jarvis-like)
+  # hand = fire macros from hand poses alone (default)
   # compound = require specific (hand, face) pairs
   mode: hand
   window_size: 7

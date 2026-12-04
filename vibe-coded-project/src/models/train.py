@@ -204,39 +204,41 @@ def train_stream(
     print(f"  -> best: {best_name} (test macro-F1={best_f1:.3f})")
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    artifact = {
-        "model_type": best_name,
-        "model": best_model,
-        "scaler": scaler,
-        "label_encoder": encoder,
-        "stream": name,
-        "feature_dim": int(X.shape[1]),
-        "classes": list(encoder.classes_),
-    }
+    pt_path = out_dir / f"{name}_mlp.pt"
+    torch.save(
+        {
+            "state_dict": mlp.state_dict(),
+            "in_dim": X.shape[1],
+            "n_classes": len(encoder.classes_),
+            "hidden": int(cfg.get("mlp_hidden", 64)),
+            "dropout": float(cfg.get("mlp_dropout", 0.2)),
+        },
+        pt_path,
+    )
 
+    def _make_artifact(m_type: str, m_obj: Any) -> dict[str, Any]:
+        art: dict[str, Any] = {
+            "model_type": m_type,
+            "model": None if m_type == "mlp" else m_obj,
+            "scaler": scaler,
+            "label_encoder": encoder,
+            "stream": name,
+            "feature_dim": int(X.shape[1]),
+            "classes": list(encoder.classes_),
+        }
+        if m_type == "mlp":
+            art["mlp_path"] = str(pt_path)
+        return art
+
+    short_names = {"random_forest": "rf", "svm_rbf": "svm", "mlp": "mlp"}
+    for m_type, m_obj, _score in candidates:
+        joblib.dump(_make_artifact(m_type, m_obj), out_dir / f"{name}_{short_names[m_type]}.joblib")
+
+    joblib_path = out_dir / f"{name}_best.joblib"
+    joblib.dump(_make_artifact(best_name, best_model), joblib_path)
+    results["artifact"] = str(joblib_path)
     if best_name == "mlp":
-        pt_path = out_dir / f"{name}_mlp.pt"
-        torch.save(
-            {
-                "state_dict": best_model.state_dict(),
-                "in_dim": X.shape[1],
-                "n_classes": len(encoder.classes_),
-                "hidden": int(cfg.get("mlp_hidden", 64)),
-                "dropout": float(cfg.get("mlp_dropout", 0.2)),
-            },
-            pt_path,
-        )
-        artifact["model"] = None
-        artifact["mlp_path"] = str(pt_path)
-        joblib_path = out_dir / f"{name}_best.joblib"
-        joblib.dump(artifact, joblib_path)
-        # also dump a thin wrapper path reference
-        results["artifact"] = str(joblib_path)
         results["mlp_weights"] = str(pt_path)
-    else:
-        joblib_path = out_dir / f"{name}_best.joblib"
-        joblib.dump(artifact, joblib_path)
-        results["artifact"] = str(joblib_path)
 
     metrics_path = out_dir / f"{name}_train_metrics.json"
     with open(metrics_path, "w", encoding="utf-8") as f:

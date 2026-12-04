@@ -28,6 +28,23 @@ from app.system import (
 )
 
 
+HAND_MODEL_CHOICES = [
+    ("heuristic", "Rule-based heuristic (Gesture Assistant, recommended)"),
+    ("rf", "Random Forest (default 6 gestures)"),
+    ("svm", "SVM-RBF (default 6 gestures)"),
+    ("mlp", "PyTorch MLP (default 6 gestures)"),
+    ("custom", "Your retrained custom model"),
+    ("auto", "Automatic (custom if available, else MLP)"),
+]
+
+FACE_MODEL_CHOICES = [
+    ("heuristic", "Calibrated blendshape + geometry heuristic (recommended)"),
+    ("rf", "Random Forest (5 face classes)"),
+    ("svm", "SVM-RBF (5 face classes)"),
+    ("mlp", "PyTorch MLP (5 face classes)"),
+]
+
+
 class SettingsView(QWidget):
     def __init__(self, controller: ProfileController) -> None:
         super().__init__()
@@ -48,11 +65,19 @@ class SettingsView(QWidget):
         self.fusion_cb.addItems(["hand", "compound"])
         self.fusion_cb.setCurrentText(s.fusion_mode)
 
-        self.hand_base_cb = QCheckBox("Use Jarvis hand heuristic (recommended out of the box)")
-        self.hand_base_cb.setChecked(s.prefer_hand_baseline)
+        self.hand_model_cb = QComboBox()
+        for key, label in HAND_MODEL_CHOICES:
+            self.hand_model_cb.addItem(label, key)
+        idx_h = self.hand_model_cb.findData(s.hand_model)
+        if idx_h >= 0:
+            self.hand_model_cb.setCurrentIndex(idx_h)
 
-        self.face_base_cb = QCheckBox("Use calibrated face heuristic (recommended out of the box)")
-        self.face_base_cb.setChecked(s.prefer_face_baseline)
+        self.face_model_cb = QComboBox()
+        for key, label in FACE_MODEL_CHOICES:
+            self.face_model_cb.addItem(label, key)
+        idx_f = self.face_model_cb.findData(s.face_model)
+        if idx_f >= 0:
+            self.face_model_cb.setCurrentIndex(idx_f)
 
         self.hand_conf_sb = QDoubleSpinBox()
         self.hand_conf_sb.setRange(0.1, 0.99)
@@ -79,8 +104,8 @@ class SettingsView(QWidget):
 
         form.addRow("Camera Index:", self.camera_sb)
         form.addRow("Fusion Mode:", self.fusion_cb)
-        form.addRow(self.hand_base_cb)
-        form.addRow(self.face_base_cb)
+        form.addRow("Hand Model:", self.hand_model_cb)
+        form.addRow("Face Model:", self.face_model_cb)
         form.addRow("Min Hand Confidence:", self.hand_conf_sb)
         form.addRow("Min Face Confidence:", self.face_conf_sb)
         form.addRow("Debounce Window:", self.window_sb)
@@ -132,13 +157,15 @@ class SettingsView(QWidget):
 
     def _save(self) -> None:
         s = self.controller.profile.settings
-        prev_hand = s.prefer_hand_baseline
-        prev_face = s.prefer_face_baseline
+        prev_hand = s.hand_model
+        prev_face = s.face_model
 
         s.camera = int(self.camera_sb.value())
         s.fusion_mode = self.fusion_cb.currentText()
-        s.prefer_hand_baseline = self.hand_base_cb.isChecked()
-        s.prefer_face_baseline = self.face_base_cb.isChecked()
+        s.hand_model = str(self.hand_model_cb.currentData())
+        s.face_model = str(self.face_model_cb.currentData())
+        s.prefer_hand_baseline = s.hand_model == "heuristic"
+        s.prefer_face_baseline = s.face_model == "heuristic"
         s.hand_min_confidence = float(self.hand_conf_sb.value())
         s.face_min_confidence = float(self.face_conf_sb.value())
         s.window_size = int(self.window_sb.value())
@@ -148,5 +175,5 @@ class SettingsView(QWidget):
         s.launch_at_login = self.launch_login_cb.isChecked()
 
         set_launch_at_login(s.launch_at_login)
-        reload_models = (prev_hand != s.prefer_hand_baseline) or (prev_face != s.prefer_face_baseline)
+        reload_models = (prev_hand != s.hand_model) or (prev_face != s.face_model)
         self.controller.save(reload_models=reload_models)

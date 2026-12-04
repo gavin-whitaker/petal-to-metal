@@ -1,4 +1,4 @@
-"""Hand-trigger fusion with Jarvis-style temporal debounce (re-arm + cooldown)."""
+"""Hand-trigger fusion with Gesture Assistant temporal debounce (re-arm + cooldown)."""
 
 from __future__ import annotations
 

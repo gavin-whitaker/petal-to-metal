@@ -1,4 +1,4 @@
-"""Rule-based heuristic classifiers (Jarvis-style hand rules + face blendshapes)."""
+"""Rule-based heuristic classifiers (Gesture Assistant hand rules + face blendshapes)."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from src.perception.features import (
     landmarks_to_array,
 )
 
-# Jarvis thresholds (tuned on HaGRID-like geometry)
+# Gesture Assistant thresholds (tuned on HaGRID-like geometry)
 THUMB_EXTENDED_RATIO = 1.3
 PINCH_TOUCH_RATIO = 0.35
 THUMB_DIRECTION_RATIO = 0.25
@@ -29,7 +29,7 @@ THUMB_DIRECTION_RATIO = 0.25
 
 class HeuristicHandClassifier:
     """
-    Palm-axis finger-extension rules ported from Jarvis gesture_assistant.
+    Palm-axis finger-extension rules ported from Gesture Assistant.
 
     Operates on aspect-corrected (21, 3) landmarks when available.
     Class mapping for this course project:

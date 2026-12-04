@@ -68,23 +68,60 @@ class AssistantCore:
 
         s = self.profile.settings
         user_hand = user_hand_artifact_path()
-        bundled_hand = resolve_path((cfg.get("paths") or {}).get("hand_model", "models/trained/hand_best.joblib"))
-        bundled_face = resolve_path((cfg.get("paths") or {}).get("face_model", "models/trained/face_best.joblib"))
 
-        if not s.prefer_hand_baseline and user_hand.exists():
-            self._hand_clf = load_hand_predictor(user_hand, use_baseline=False)
-        elif not s.prefer_hand_baseline and bundled_hand.exists():
-            self._hand_clf = load_hand_predictor(bundled_hand, use_baseline=False, classes=hand_classes)
-        else:
-            self._hand_clf = load_hand_predictor(None, use_baseline=True, classes=hand_classes)
+        hand_choice = getattr(s, "hand_model", None) or (
+            "heuristic" if s.prefer_hand_baseline else "auto"
+        )
+        if hand_choice == "auto":
+            hand_choice = "custom" if user_hand.exists() else "mlp"
 
-        if not s.prefer_face_baseline and bundled_face.exists():
-            self._face_clf = load_face_predictor(bundled_face, use_baseline=False, classes=face_classes)
-            self._face_calibrated = True
-        else:
-            self._face_clf = load_face_predictor(None, use_baseline=True, classes=face_classes)
-            self._face_calibrated = False
+        self._hand_clf = self._load_stream_choice(
+            stream="hand",
+            choice=hand_choice,
+            classes=hand_classes,
+            user_artifact=user_hand,
+            fallback_path=resolve_path((cfg.get("paths") or {}).get("hand_model", "models/trained/hand_best.joblib")),
+        )
+
+        face_choice = getattr(s, "face_model", None) or (
+            "heuristic" if s.prefer_face_baseline else "rf"
+        )
+        self._face_clf = self._load_stream_choice(
+            stream="face",
+            choice=face_choice,
+            classes=face_classes,
+            user_artifact=None,
+            fallback_path=resolve_path((cfg.get("paths") or {}).get("face_model", "models/trained/face_best.joblib")),
+        )
+        self._face_calibrated = self._face_clf.model_type != "baseline"
         self._face_window.clear()
+
+    def _load_stream_choice(
+        self,
+        stream: str,
+        choice: str,
+        classes: list[str],
+        user_artifact: Path | None,
+        fallback_path: Path,
+    ) -> StreamPredictor:
+        loader = load_hand_predictor if stream == "hand" else load_face_predictor
+        if choice == "heuristic":
+            return loader(None, use_baseline=True, classes=classes)
+
+        candidate: Path | None = None
+        if choice == "custom" and user_artifact is not None:
+            candidate = user_artifact
+        elif choice in ("rf", "svm", "mlp"):
+            candidate = resolve_path(f"models/trained/{stream}_{choice}.joblib")
+            if not candidate.exists():
+                candidate = fallback_path
+
+        if candidate is not None and candidate.exists():
+            return loader(candidate, use_baseline=False, classes=classes)
+
+        if self.on_log is not None:
+            self.on_log(f"[{stream}] Model '{choice}' not found; falling back to heuristic.")
+        return loader(None, use_baseline=True, classes=classes)
 
     def reload_profile(self, profile: Profile, reload_models: bool = False) -> None:
         self.profile = profile

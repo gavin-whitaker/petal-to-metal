@@ -1,4 +1,4 @@
-"""Unit tests for fusion trigger modes and Jarvis-style debounce."""
+"""Unit tests for fusion trigger modes and Gesture Assistant debounce."""
 
 from __future__ import annotations
 

@@ -38,7 +38,7 @@ From this directory (`vibe-coded-project/`):
 
 Teammates: clone the repo, `cd vibe-coded-project`, then run the same two commands.
 
-Hand tracking/features follow the proven Jarvis (`School/computer-vision/jarvis`) design: aspect-corrected 93-D landmarks, palm-axis heuristics, camera-index fallback, and re-arm debounce. Face expressions stay in the multimodal stream via MediaPipe Tasks `FaceLandmarker` blendshapes. Live mode defaults to the hand heuristic (`./run.sh --ml` to use trained models).
+Hand tracking/features follow the proven Gesture Assistant design: aspect-corrected 93-D landmarks, palm-axis heuristics, camera-index fallback, and re-arm debounce. Face expressions stay in the multimodal stream via MediaPipe Tasks `FaceLandmarker` blendshapes. Live mode defaults to the calibrated heuristics (`./run.sh --ml` or the Settings tab to switch to Random Forest, SVM, MLP, or custom models).
 
 ## Setup (manual)
 
