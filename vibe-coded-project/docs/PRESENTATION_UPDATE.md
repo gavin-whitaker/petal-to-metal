@@ -22,7 +22,8 @@ It runs either as a **5-tab desktop dashboard + menu-bar / system-tray app** (`a
 - `src/engine/triggers.py`: `TriggerEngine` with `tap`, `hold`, `combo` (A → B within T seconds), `left`/`right`/`any` hand filter, face-cue gating, and tap-deferral conflict resolution.
 - `src/engine/macros.py`: Cross-platform async `MacroRunner` (including AppleScript/AppKit window tiling on macOS and `user32.dll` `MoveWindow` tiling on Windows).
 - `src/models/custom_gestures.py`: `SampleStore` + `retrain_custom_hand_model()` with horizontal mirror augmentation.
-- `packaging/MultimodalAssistant.spec`, `scripts/build_app.sh` (macOS `.app`), `scripts/build_app.ps1` (Windows `.exe`).
+- **Model Selection (like Gesture Assistant):** Users can switch in **Settings** between **Rule-based Heuristic**, **Random Forest (`rf`)**, **SVM-RBF (`svm`)**, **PyTorch MLP (`mlp`)**, **Custom retrained (`custom`)**, and **Automatic (`auto`)** for hand tracking, and between **Calibrated Heuristic**, **Random Forest**, **SVM-RBF**, and **PyTorch MLP** for face tracking.
+- **Cross-Platform Setup:** One-command setup on macOS/Linux (`./setup.sh` → `./run_app.sh`) and Windows (`setup.bat` / `setup.ps1` → `run_app.bat`), plus PyInstaller packaging for `.app` and `.exe`.
 
 ---
 
@@ -34,25 +35,25 @@ It runs either as a **5-tab desktop dashboard + menu-bar / system-tray app** (`a
 | **Hand** | 21 3D MediaPipe landmarks | **93-D** (63 normalized coords + 15 pairwise distances + 15 joint angles; translation & scale invariant) | **6 built-in** (`open_palm`, `fist`, `peace`, `thumbs_up`, `pinch`, `neutral`) + custom user gestures |
 | **Face** | 478 MediaPipe landmarks + 52 blendshapes | **56-D** (52 ARKit blendshapes + 4 geometric ratios: `ear_l`, `ear_r`, `mar`, `brow_eye` using 5-point brow arches) | **5 classes** (`neutral`, `eyebrow_raise`, `left_wink`, `right_wink`, `mouth_open`) |
 
-### Model & Evaluation Metrics (from `results/evaluation_summary.json` & `models/trained/train_summary.json`)
+### Model & Evaluation Metrics (Latest Run: `results/evaluation_summary.json` & `models/trained/train_summary.json`)
 - **Dataset (Synthetic Baseline):** `240` hand rows (`40` per class × 6) and `200` face rows (`40` per class × 5), `80/20` train/test split, `5`-fold stratified CV.
-- **Hand Rule Baseline (`HeuristicHandClassifier`):**
-  - Accuracy: **96.39%** (`0.9639`)
-  - Precision: **96.95%** (`0.9695`)
-  - Recall: **96.39%** (`0.9639`)
-  - Macro-F1: **96.32%** (`0.9632`)
+- **Hand Rule Baseline (`HeuristicHandClassifier` on 93-D CSV fallback):**
+  - Accuracy: **66.67%** (`0.67`) | Macro-F1: **55.56%** (`0.56`) *(synthetic CSVs overlap with the live-landmark heuristic)*
 - **Hand ML Models (`RandomForest`, `SVM-RBF`, `GestureMLP`):**
   - 5-fold CV Macro-F1: **1.00** | Test Accuracy: **1.00** | Test Macro-F1: **1.00** *(on synthetic data)*
-- **Face Rule Baseline & ML Models (`RandomForest`, `SVM-RBF`, `GestureMLP`):**
+- **Face Rule Baseline (`HeuristicFaceClassifier`):**
+  - Accuracy: **99.50%** (`0.99`) | Macro-F1: **99.50%** (`0.99`) | `eyebrow_raise` recall: **1.00**
+- **Face ML Models (`RandomForest`, `SVM-RBF`, `GestureMLP`):**
   - 5-fold CV Macro-F1: **1.00** | Test Accuracy: **1.00** | Test Macro-F1: **1.00** *(on synthetic data)*
-- **Multimodal False-Positive Ablation (60 distractor frames: active hand + neutral face):**
-  - Hand-only false triggers: **2 / 60 (3.33%)**
-  - Multimodal (hand + face) false triggers: **0 / 60 (0.00%)**
+- **Multimodal False-Positive Ablation (40 distractor frames: active hand + neutral face):**
+  - Hand-only false triggers: **2 / 40 (5.00%)**
+  - Multimodal (hand + face) false triggers: **0 / 40 (0.00%)**
   - False-trigger reduction: **100%**
 - **Temporal Debouncing:** `5` of `7` frames agreement (`window_size=7`, `consistency_threshold=5`), `1.0s` cooldown.
-- **Latency & Live Optimization:**
-  - Saved `evaluate.py` single-sample Random Forest benchmark: `158.9 ms` (hand) + `154.6 ms` (face) + `0.09 ms` (fusion) = **3.19 est. FPS**.
-  - Live-app fixes implemented: calibrated heuristic defaults (`prefer_hand_baseline: true`, `prefer_face_baseline: true`), `n_jobs=1` on loaded sklearn models, `detect_max_dim=640` downscaling before MediaPipe, 15-frame resting-face calibration, and 5-frame face smoothing.
+- **Latency & Live Optimization (Massive Speedup!):**
+  - Previous Random Forest benchmark: `158.9 ms` (hand) + `154.6 ms` (face) = **3.19 est. FPS**.
+  - **New Random Forest benchmark (with `n_jobs=1`):** `9.35 ms` (hand) + `9.38 ms` (face) + `0.014 ms` (fusion) = **53.35 est. FPS** (**~16.7× faster**).
+  - Additional live-app optimizations: `detect_max_dim=640` downscaling before MediaPipe, `cv2.cvtColor`, 15-frame resting-face calibration, and 5-frame face smoothing.
 - **Automated Tests:** **23 / 23** `pytest` unit & pipeline tests passing.
 
 ---
